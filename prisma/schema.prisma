@@ -1,0 +1,1088 @@
+// ---------------------------------------------------------------------------
+// CRM terrain Rapide Chauffage — schéma de données V1
+// Règle transverse : tout montant est stocké en CENTIMES ENTIERS (Int).
+// Règle transverse : tout barème est versionné (validFrom / validUntil / active).
+// ---------------------------------------------------------------------------
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================ UTILISATEURS / RÔLES ==========================
+
+enum Role {
+  COMMERCIAL
+  ADMINISTRATIF
+  TECHNIQUE
+  ADMINISTRATEUR
+}
+
+model User {
+  id                     String    @id @default(cuid())
+  email                  String    @unique
+  passwordHash           String
+  firstName              String
+  lastName               String
+  phone                  String?
+  role                   Role      @default(COMMERCIAL)
+  active                 Boolean   @default(true)
+  /// Qualification RGE / habilitation du signataire technique — champ libre,
+  /// PARAMÉTRAGE REQUIS : aucune qualification n'est pré-remplie par le CRM.
+  technicalApprovalLabel String?
+  canSignSizingNote      Boolean   @default(false)
+  lastLoginAt            DateTime?
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+
+  sessions          Session[]
+  customers         Customer[]
+  opportunities     Opportunity[]
+  visits            TechnicalVisit[]
+  auditLogs         AuditLog[]
+  tasksAssigned     Task[]           @relation("TaskAssignee")
+  documentsUploaded Document[]
+  photosUploaded    Photo[]
+
+  @@index([role, active])
+}
+
+model Session {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  userAgent String?
+  ipAddress String?
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+// ================================ CLIENTS ===================================
+
+enum Civility {
+  M
+  MME
+  M_ET_MME
+}
+
+model Customer {
+  id        String   @id @default(cuid())
+  civility  Civility
+  firstName String
+  lastName  String
+  phone     String
+  email     String?
+
+  // Adresse de facturation
+  addressLine1 String
+  addressLine2 String?
+  postalCode   String
+  city         String
+  /// Déduit du code postal (2 ou 3 caractères : "75", "2A", "971"…)
+  department   String
+
+  /// Consentement RGPD au traitement des données (traçable)
+  consentGivenAt DateTime?
+  consentText    String?
+
+  ownerId    String
+  owner      User      @relation(fields: [ownerId], references: [id])
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  archivedAt DateTime?
+
+  household     Household?
+  properties    Property[]
+  opportunities Opportunity[]
+  documents     Document[]
+
+  @@index([ownerId])
+  @@index([lastName, postalCode])
+}
+
+/// Foyer fiscal — strictement les données nécessaires au calcul des aides.
+model Household {
+  id                 String   @id @default(cuid())
+  customerId         String   @unique
+  customer           Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  /// Nombre de personnes composant le ménage
+  peopleCount        Int
+  /// Revenu fiscal de référence total, en centimes
+  taxableIncomeCents Int
+  /// true = Île-de-France, false = hors Île-de-France
+  ileDeFrance        Boolean
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+}
+
+// ================================ LOGEMENT ==================================
+
+enum PropertyType {
+  MAISON
+  APPARTEMENT
+}
+
+enum InsulationLevel {
+  TRES_BONNE
+  BONNE
+  MOYENNE
+  FAIBLE
+  TRES_FAIBLE
+  INCONNU
+}
+
+enum ExistingHeating {
+  CHAUDIERE_FIOUL
+  CHAUDIERE_GAZ
+  CHAUDIERE_BOIS
+  ELECTRIQUE
+  POMPE_A_CHALEUR
+  AUTRE
+  AUCUN
+}
+
+enum EmitterType {
+  RADIATEURS_HAUTE_TEMPERATURE
+  RADIATEURS_BASSE_TEMPERATURE
+  PLANCHER_CHAUFFANT
+  VENTILO_CONVECTEURS
+  MIXTE
+  AUCUN
+}
+
+enum DomesticHotWater {
+  BALLON_ELECTRIQUE
+  PRODUCTION_CHAUDIERE
+  BALLON_THERMODYNAMIQUE
+  AUTRE
+  AUCUN
+}
+
+enum PowerSupply {
+  MONOPHASE
+  TRIPHASE
+}
+
+enum OutdoorUnitSupport {
+  DALLE_EXISTANTE
+  DALLE_A_CREER
+  EQUERRES_MURALES
+  SUPPORTS_AU_SOL
+  AUTRE
+}
+
+model Property {
+  id         String   @id @default(cuid())
+  customerId String
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  // Adresse du chantier (peut différer de la facturation)
+  addressLine1 String
+  addressLine2 String?
+  postalCode   String
+  city         String
+  department   String
+
+  propertyType     PropertyType?
+  primaryResidence Boolean?
+  /// Surface habitable en m² (entier)
+  livingAreaM2     Int?
+  /// Surface effectivement chauffée par la PAC en m² — base du calcul CEE et du dimensionnement
+  heatedAreaM2     Int?
+  /// Hauteur sous plafond en centimètres (250 = 2,50 m)
+  ceilingHeightCm  Int?
+  constructionYear Int?
+  insulationLevel  InsulationLevel?
+  existingHeating  ExistingHeating?
+  emitterType      EmitterType?
+  /// Température de départ réseau visée en °C, si connue
+  targetFlowTempC  Int?
+  domesticHotWater DomesticHotWater?
+  /// Zone climatique paramétrable (H1/H2/H3 ou code d'une table validée)
+  climateZoneCode  String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  electrical    ElectricalInstallation?
+  opportunities Opportunity[]
+
+  @@index([customerId])
+}
+
+model ElectricalInstallation {
+  id         String   @id @default(cuid())
+  propertyId String   @unique
+  property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  powerSupply        PowerSupply?
+  /// Puissance souscrite en kVA
+  subscribedPowerKva Int?
+  /// Point De Livraison / PRM (14 chiffres Enedis) — validation souple, jamais bloquante
+  pdlPrm             String?
+  linkyMeter         Boolean?
+  meterSerialNumber  String?
+  panelObservations  String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ============================== OPPORTUNITÉ =================================
+
+enum SystemType {
+  AIR_EAU
+  AIR_AIR
+}
+
+enum OpportunityStatus {
+  NOUVEAU
+  RDV_EN_COURS
+  SIMULATION_EFFECTUEE
+  DEVIS_GENERE
+  DEVIS_ENVOYE
+  SIGNE
+  DOSSIER_ADMINISTRATIF
+  VALIDATION_TECHNIQUE
+  INSTALLATION_PLANIFIEE
+  INSTALLE
+  PERDU
+  ANNULE
+}
+
+model Opportunity {
+  id         String            @id @default(cuid())
+  reference  String            @unique
+  customerId String
+  customer   Customer          @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  propertyId String
+  property   Property          @relation(fields: [propertyId], references: [id])
+  ownerId    String
+  owner      User              @relation(fields: [ownerId], references: [id])
+  systemType SystemType?
+  status     OpportunityStatus @default(NOUVEAU)
+
+  /// Date d'installation PRÉVISIONNELLE (jamais présentée comme garantie)
+  provisionalInstallDate DateTime?
+  provisionalDateNote    String?
+
+  lostReason String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  visit           TechnicalVisit?
+  aidCalculations AidCalculation[]
+  sizings         SizingCalculation[]
+  quotes          Quote[]
+  documents       Document[]
+  tasks           Task[]
+  installation    Installation?
+  statusHistory   OpportunityStatusHistory[]
+
+  @@index([ownerId, status])
+  @@index([customerId])
+}
+
+model OpportunityStatusHistory {
+  id            String             @id @default(cuid())
+  opportunityId String
+  opportunity   Opportunity        @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  fromStatus    OpportunityStatus?
+  toStatus      OpportunityStatus
+  changedById   String?
+  comment       String?
+  createdAt     DateTime           @default(now())
+
+  @@index([opportunityId, createdAt])
+}
+
+// ============================= VISITE TECHNIQUE =============================
+
+model TechnicalVisit {
+  id            String      @id @default(cuid())
+  opportunityId String      @unique
+  opportunity   Opportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  visitedAt     DateTime    @default(now())
+  technicianId  String?
+  technician    User?       @relation(fields: [technicianId], references: [id])
+
+  outdoorUnitLocation    String?
+  outdoorUnitSupport     OutdoorUnitSupport?
+  outdoorUnitSupportNote String?
+  accessConstraints      String?
+  pipeRoutingNotes       String?
+  /// Commentaire libre du commercial
+  comments               String?
+  /// Résumé rédigé par assistance IA — jamais source de vérité, toujours éditable
+  aiSummary              String?
+  aiSummaryGeneratedAt   DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  rooms  Room[]
+  photos Photo[]
+}
+
+/// Pièce à traiter en Air/Air (dimensionnement pièce par pièce)
+model Room {
+  id                String           @id @default(cuid())
+  visitId           String
+  visit             TechnicalVisit   @relation(fields: [visitId], references: [id], onDelete: Cascade)
+  name              String
+  /// Surface en m² × 100 (décimales conservées : 2350 = 23,50 m²)
+  areaCm2Scaled     Int
+  ceilingHeightCm   Int
+  insulationLevel   InsulationLevel?
+  /// Puissance calculée en watts (moteur)
+  computedPowerW    Int?
+  /// Puissance retenue en watts (avec marge)
+  requiredPowerW    Int?
+  /// Unité intérieure proposée par le moteur
+  proposedProductId String?
+  proposedProduct   Product?         @relation("RoomProposedProduct", fields: [proposedProductId], references: [id])
+  /// Unité intérieure retenue par le commercial (peut différer)
+  selectedProductId String?
+  selectedProduct   Product?         @relation("RoomSelectedProduct", fields: [selectedProductId], references: [id])
+  position          Int              @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([visitId, position])
+}
+
+// ================================= MÉDIAS ===================================
+
+enum PhotoCategory {
+  COMPTEUR_LINKY
+  TABLEAU_ELECTRIQUE
+  CHAUFFAGE_EXISTANT
+  CHAUDIERE_PAC_EXISTANTE
+  EMPLACEMENT_GROUPE_EXTERIEUR
+  EMPLACEMENT_UNITE_INTERIEURE
+  BALLON_EXISTANT
+  RACCORDEMENTS
+  FACADE
+  ACCES_CHANTIER
+  AUTRE
+}
+
+model Photo {
+  id           String         @id @default(cuid())
+  visitId      String
+  visit        TechnicalVisit @relation(fields: [visitId], references: [id], onDelete: Cascade)
+  category     PhotoCategory
+  caption      String?
+  /// Clé de stockage chiffré — jamais une URL publique
+  storageKey   String
+  mimeType     String
+  sizeBytes    Int
+  width        Int?
+  height       Int?
+  /// Annotations vectorielles (flèches / cercles / textes) en JSON
+  annotations  Json?
+  uploadedById String
+  uploadedBy   User           @relation(fields: [uploadedById], references: [id])
+  createdAt    DateTime       @default(now())
+
+  @@index([visitId, category])
+}
+
+enum DocumentCategory {
+  PIECE_IDENTITE
+  AVIS_IMPOSITION
+  FICHE_PAIE
+  JUSTIFICATIF_DOMICILE
+  FACTURE_ENERGIE
+  DOCUMENT_AIDES
+  DEVIS_SIGNE
+  NOTE_DIMENSIONNEMENT
+  RAPPORT_VISITE
+  AUTRE
+}
+
+enum DocumentStatus {
+  MANQUANT
+  RECU
+  A_VERIFIER
+  VALIDE
+  REJETE
+}
+
+model Document {
+  id            String           @id @default(cuid())
+  customerId    String
+  customer      Customer         @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  opportunityId String?
+  opportunity   Opportunity?     @relation(fields: [opportunityId], references: [id])
+  category      DocumentCategory
+  status        DocumentStatus   @default(RECU)
+  label         String?
+  /// Clé de stockage chiffré — accès uniquement via route authentifiée
+  storageKey    String?
+  fileName      String?
+  mimeType      String?
+  sizeBytes     Int?
+  /// SHA-256 du contenu en clair, pour intégrité et détection de doublon
+  contentHash   String?
+  reviewNote    String?
+  reviewedAt    DateTime?
+  reviewedById  String?
+  uploadedById  String?
+  uploadedBy    User?            @relation(fields: [uploadedById], references: [id])
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  @@index([customerId, category])
+  @@index([opportunityId])
+}
+
+// ============================ CATALOGUE PRODUITS ============================
+
+enum ProductFamily {
+  PAC_AIR_EAU_GROUPE_EXTERIEUR
+  PAC_AIR_EAU_UNITE_INTERIEURE
+  PAC_AIR_AIR_MONOSPLIT
+  PAC_AIR_AIR_GROUPE_EXTERIEUR
+  PAC_AIR_AIR_UNITE_INTERIEURE
+  BALLON
+  ACCESSOIRE
+}
+
+model Product {
+  id              String        @id @default(cuid())
+  family          ProductFamily
+  brand           String
+  range           String
+  model           String
+  /// Référence commerciale telle qu'elle doit apparaître sur le devis
+  commercialRef   String
+  manufacturerRef String?
+  /// Code article fabricant
+  articleCode     String?       @unique
+  photoStorageKey String?
+  photoPath       String?
+
+  /// Puissance chaud nominale en watts (source constructeur uniquement)
+  heatingPowerW     Int?
+  /// Puissance froid nominale en watts (source constructeur uniquement)
+  coolingPowerW     Int?
+  powerSupply       PowerSupply?
+  refrigerant       String?
+  /// Nombre max d'unités intérieures raccordables (multi-split)
+  maxIndoorUnits    Int?
+  /// Caractéristiques techniques structurées, issues de la documentation constructeur
+  specifications    Json?
+  /// Référence documentaire : brochure, version, date — obligatoire pour tracer la source
+  sourceDocument    String?
+  sourceVersion     String?
+  documentationPath String?
+  notes             String?
+  active            Boolean      @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  compatibleWith    ProductCompatibility[]    @relation("CompatibilityParent")
+  compatibleFrom    ProductCompatibility[]    @relation("CompatibilityChild")
+  performancePoints ProductPerformancePoint[]
+  quoteLines        QuoteLine[]
+  roomsProposed     Room[]                    @relation("RoomProposedProduct")
+  roomsSelected     Room[]                    @relation("RoomSelectedProduct")
+
+  @@index([family, active])
+  @@index([brand, range])
+}
+
+/// Compatibilité groupe extérieur <-> unité intérieure
+model ProductCompatibility {
+  id       String  @id @default(cuid())
+  parentId String
+  parent   Product @relation("CompatibilityParent", fields: [parentId], references: [id], onDelete: Cascade)
+  childId  String
+  child    Product @relation("CompatibilityChild", fields: [childId], references: [id], onDelete: Cascade)
+  note     String?
+
+  @@unique([parentId, childId])
+}
+
+/// Puissance réellement disponible d'une machine à des conditions données.
+/// PARAMÉTRAGE / VALIDATION REQUIS : ces points doivent être saisis depuis la
+/// documentation constructeur. Sans eux, le moteur Air/Eau compare à la
+/// puissance nominale et signale explicitement l'hypothèse.
+model ProductPerformancePoint {
+  id               String  @id @default(cuid())
+  productId        String
+  product          Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  /// Température extérieure en °C × 10 (-70 = -7,0 °C)
+  outdoorTempDeciC Int
+  /// Température de départ d'eau en °C
+  flowTempC        Int
+  /// Puissance calorifique disponible en watts
+  availablePowerW  Int
+  cop              Int?
+  sourceDocument   String?
+
+  @@unique([productId, outdoorTempDeciC, flowTempC])
+  @@index([productId])
+}
+
+// ============================ TARIFS ET OPTIONS =============================
+
+enum PriceKind {
+  /// Prix de base d'une configuration (Air/Eau, ou Air/Air N splits)
+  BASE
+  /// Option cochable
+  OPTION
+  /// Service (entretien annuel…)
+  SERVICE
+}
+
+model PriceRule {
+  id          String      @id @default(cuid())
+  /// Clé métier stable utilisée par le moteur de pricing
+  code        String
+  label       String
+  kind        PriceKind
+  systemType  SystemType?
+  /// Montant TTC en centimes
+  amountCents Int
+  /// Taux de TVA en points de base (550 = 5,5 %) — PARAMÉTRAGE REQUIS,
+  /// aucun taux n'est présumé par le CRM tant qu'il n'est pas saisi.
+  vatRateBps  Int?
+  /// Conditions d'application structurées (surface max, nb splits…)
+  conditions  Json?
+  description String?
+  validFrom   DateTime
+  validUntil  DateTime?
+  active      Boolean     @default(true)
+  version     Int         @default(1)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@index([code, active, validFrom])
+}
+
+/// Remise commerciale (le « Bonus écologique » en est une instance).
+/// Ce n'est JAMAIS une aide publique.
+model Discount {
+  id           String      @id @default(cuid())
+  code         String
+  /// Libellé affiché tel quel sur le devis
+  label        String
+  amountCents  Int
+  /// Durée de validité de la remise en jours, à compter de l'émission du devis
+  validityDays Int
+  systemType   SystemType?
+  description  String?
+  validFrom    DateTime
+  validUntil   DateTime?
+  active       Boolean     @default(true)
+  version      Int         @default(1)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  @@index([code, active, validFrom])
+}
+
+// ============================== MOTEUR D'AIDES ==============================
+
+enum AidType {
+  MPR
+  CEE
+}
+
+enum IncomeProfile {
+  BLEU
+  JAUNE
+  VIOLET
+  ROSE
+}
+
+/// Un barème d'aides daté, nommé, désactivable.
+model AidScheme {
+  id              String      @id @default(cuid())
+  type            AidType
+  code            String
+  label           String
+  /// Opérateur / délégataire (obligatoire pour les CEE)
+  operator        String?
+  campaign        String?
+  systemType      SystemType?
+  sourceReference String?
+  validFrom       DateTime
+  validUntil      DateTime?
+  active          Boolean     @default(true)
+  version         Int         @default(1)
+  notes           String?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  thresholds AidThreshold[]
+  amounts    AidAmount[]
+
+  @@index([type, active, validFrom])
+}
+
+/// Plafonds de ressources par nombre de personnes et zone.
+model AidThreshold {
+  id             String    @id @default(cuid())
+  schemeId       String
+  scheme         AidScheme @relation(fields: [schemeId], references: [id], onDelete: Cascade)
+  /// Nombre de personnes du ménage ; null = ligne « par personne supplémentaire »
+  peopleCount    Int?
+  isIncrement    Boolean   @default(false)
+  ileDeFrance    Boolean
+  /// Plafond RFR en centimes pour chaque profil
+  bleuMaxCents   Int
+  jauneMaxCents  Int
+  violetMaxCents Int
+
+  @@unique([schemeId, peopleCount, isIncrement, ileDeFrance])
+}
+
+/// Montant d'aide par profil (et éventuellement par tranche de surface).
+model AidAmount {
+  id                      String        @id @default(cuid())
+  schemeId                String
+  scheme                  AidScheme     @relation(fields: [schemeId], references: [id], onDelete: Cascade)
+  profile                 IncomeProfile
+  amountCents             Int
+  /// Bornes de surface chauffée en m² (incluses) — null = pas de condition
+  minAreaM2               Int?
+  maxAreaM2               Int?
+  /// Décote appliquée sous la surface minimale de plein barème, en centimes
+  reductionBelowAreaCents Int?
+  reductionBelowAreaM2    Int?
+  note                    String?
+
+  @@unique([schemeId, profile, minAreaM2, maxAreaM2])
+}
+
+/// Résultat figé d'un calcul d'aides.
+model AidCalculation {
+  id            String      @id @default(cuid())
+  opportunityId String
+  opportunity   Opportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+
+  peopleCount        Int
+  taxableIncomeCents Int
+  ileDeFrance        Boolean
+  heatedAreaM2       Int?
+  systemType         SystemType
+
+  profile        IncomeProfile
+  mprAmountCents Int
+  ceeAmountCents Int
+  totalAidsCents Int
+  /// Alertes / validations requises produites par le moteur
+  warnings       Json
+  /// Snapshot complet des barèmes utilisés (id, version, montants)
+  schemeSnapshot Json
+  computedAt     DateTime      @default(now())
+
+  @@index([opportunityId, computedAt])
+}
+
+// =========================== MOTEUR DE DIMENSIONNEMENT ======================
+
+enum SizingStatus {
+  CONFORME
+  VALIDATION_TECHNIQUE_REQUISE
+  PARAMETRAGE_REQUIS
+}
+
+/// Table climatique paramétrable : température extérieure de base par zone.
+/// PARAMÉTRAGE / VALIDATION REQUIS avant usage sur une note opposable.
+model ClimateBaseTemperature {
+  id                   String    @id @default(cuid())
+  code                 String
+  label                String
+  /// Départements couverts (codes INSEE), pour l'auto-détermination
+  departments          String[]
+  /// Tbase en °C × 10 (-70 = -7,0 °C). NULL = valeur non fournie, à renseigner.
+  baseTempDeciC        Int?
+  /// true = valeur validée par le référent technique de l'entreprise
+  technicallyValidated Boolean   @default(false)
+  validatedBy          String?
+  validatedAt          DateTime?
+  sourceReference      String?
+  /// Usage autorisé : AIR_EAU (note opposable) et/ou AIR_AIR (pré-dimensionnement)
+  allowedForAirWater   Boolean   @default(false)
+  allowedForAirAir     Boolean   @default(true)
+  validFrom            DateTime
+  validUntil           DateTime?
+  active               Boolean   @default(true)
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  @@index([code, active])
+}
+
+/// Coefficient de déperdition (G) par niveau d'isolation.
+/// PARAMÉTRAGE / VALIDATION REQUIS : aucune valeur par défaut n'est imposée
+/// par le CRM pour la note Air/Eau opposable.
+model SizingCoefficient {
+  id                   String          @id @default(cuid())
+  systemType           SystemType
+  insulationLevel      InsulationLevel
+  /// Coefficient G en W/(m³·K) × 1000 (1200 = 1,2). NULL = à renseigner.
+  coefficientMilli     Int?
+  technicallyValidated Boolean         @default(false)
+  validatedBy          String?
+  validatedAt          DateTime?
+  sourceReference      String?
+  validFrom            DateTime
+  validUntil           DateTime?
+  active               Boolean         @default(true)
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
+
+  @@unique([systemType, insulationLevel, validFrom])
+}
+
+model SizingCalculation {
+  id             String       @id @default(cuid())
+  opportunityId  String
+  opportunity    Opportunity  @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  systemType     SystemType
+  method         String
+  /// Toutes les hypothèses utilisées (Tbase, coefficient, consigne, volume…)
+  assumptions    Json
+  /// Déperditions calculées à Tbase, en watts
+  heatLossW      Int?
+  /// Puissance requise retenue, en watts
+  requiredPowerW Int?
+  status         SizingStatus
+  warnings       Json
+  /// Identité du valideur technique — la note opposable ne peut être signée
+  /// que par un professionnel habilité, jamais par le CRM seul.
+  validatedById  String?
+  validatedAt    DateTime?
+  computedAt     DateTime     @default(now())
+
+  results SizingResult[]
+
+  @@index([opportunityId, computedAt])
+}
+
+model SizingResult {
+  id                String            @id @default(cuid())
+  sizingId          String
+  sizing            SizingCalculation @relation(fields: [sizingId], references: [id], onDelete: Cascade)
+  /// Pièce concernée pour l'Air/Air (null pour l'Air/Eau)
+  roomName          String?
+  /// Produit proposé par le moteur
+  proposedProductId String?
+  proposedRef       String?
+  proposedPowerW    Int?
+  /// Puissance disponible aux conditions retenues, si documentée
+  availablePowerW   Int?
+  coverageRatioBps  Int?
+  status            SizingStatus
+  note              String?
+  position          Int               @default(0)
+
+  @@index([sizingId, position])
+}
+
+// ================================= DEVIS ====================================
+
+enum QuoteStatus {
+  BROUILLON
+  GENERE
+  ENVOYE
+  SIGNE
+  EXPIRE
+  ANNULE
+}
+
+enum PaymentMethod {
+  VIREMENT
+  CHEQUE
+  ESPECES
+}
+
+model Quote {
+  id               String      @id @default(cuid())
+  number           String      @unique
+  opportunityId    String
+  opportunity      Opportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  status           QuoteStatus @default(BROUILLON)
+  currentVersionId String?     @unique
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+
+  versions QuoteVersion[] @relation("QuoteVersions")
+
+  @@index([opportunityId])
+}
+
+/// Une version de devis est IMMUABLE une fois émise : elle embarque le snapshot
+/// complet des prix, aides, références, textes et conditions applicables.
+model QuoteVersion {
+  id            String  @id @default(cuid())
+  quoteId       String
+  quote         Quote   @relation("QuoteVersions", fields: [quoteId], references: [id], onDelete: Cascade)
+  versionNumber Int
+  /// Un avenant référence la version qu'il remplace
+  supersedesId  String?
+
+  issuedAt          DateTime  @default(now())
+  /// Date limite de validité du devis (25 jours par défaut, paramétrable)
+  expiresAt         DateTime
+  /// Date de fin de la remise commerciale (28 jours par défaut, paramétrable)
+  discountExpiresAt DateTime?
+
+  systemType SystemType
+
+  // ---- Bloc financier, en centimes, dans l'ordre d'affichage obligatoire ----
+  /// Prix catalogue avant remise = prix de vente réel + remise commerciale
+  catalogPriceCents       Int
+  discountLabel           String?
+  discountAmountCents     Int     @default(0)
+  /// Prix après remise = prix de vente réel
+  priceAfterDiscountCents Int
+  mprAmountCents          Int     @default(0)
+  ceeAmountCents          Int     @default(0)
+  /// Reste à charge = prix après remise - aides
+  remainingCostCents      Int
+
+  paymentMethod PaymentMethod?
+  paymentNote   String?
+
+  /// Snapshot intégral : barèmes, produits, textes, garantie, conditions
+  snapshot Json
+  /// Contrôles de cohérence exécutés avant signature
+  checks   Json?
+  /// Alertes de validation (technique / contractuelle / paramétrage)
+  warnings Json?
+
+  pdfStorageKey String?
+  pdfHash       String?
+  /// Verrouillée après signature — plus aucune modification possible
+  locked        Boolean   @default(false)
+  frozenAt      DateTime?
+
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  lines     QuoteLine[]
+  signature Signature?
+
+  @@unique([quoteId, versionNumber])
+  @@index([quoteId])
+}
+
+enum QuoteLineKind {
+  MATERIEL
+  PRESTATION
+  OPTION
+  ACCESSOIRE
+  SERVICE
+}
+
+model QuoteLine {
+  id             String        @id @default(cuid())
+  versionId      String
+  version        QuoteVersion  @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  kind           QuoteLineKind
+  label          String
+  description    String?
+  productId      String?
+  product        Product?      @relation(fields: [productId], references: [id])
+  /// Référence exacte figée au moment de l'émission
+  reference      String?
+  quantity       Int           @default(1)
+  unitPriceCents Int           @default(0)
+  totalCents     Int           @default(0)
+  /// true = inclus dans le prix de base (affiché sans montant)
+  includedInBase Boolean       @default(false)
+  position       Int           @default(0)
+
+  @@index([versionId, position])
+}
+
+// =============================== SIGNATURE ==================================
+
+model Signature {
+  id                String       @id @default(cuid())
+  versionId         String       @unique
+  version           QuoteVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  signerName        String
+  signerEmail       String?
+  /// Image de la signature manuscrite (clé de stockage chiffré)
+  signatureImageKey String?
+  /// Horodatage de la signature
+  signedAt          DateTime     @default(now())
+  ipAddress         String?
+  userAgent         String?
+  /// SHA-256 du PDF signé — preuve d'intégrité
+  documentHash      String
+  /// Prestataire de signature (couche remplaçable). "INTERNE" en V1.
+  provider          String       @default("INTERNE")
+  providerReference String?
+  /// Journal de preuve complet
+  evidence          Json
+  createdAt         DateTime     @default(now())
+}
+
+// ========================= APRÈS-VENTE / EXPLOITATION =======================
+
+model Installation {
+  id                String      @id @default(cuid())
+  opportunityId     String      @unique
+  opportunity       Opportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  /// Date prévisionnelle proposée en rendez-vous
+  provisionalDate   DateTime?
+  /// Date confirmée après validation administrative et technique
+  confirmedDate     DateTime?
+  commissioningDate DateTime?
+  technicianNotes   String?
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+
+  reminders MaintenanceReminder[]
+}
+
+enum TaskType {
+  BACK_OFFICE_AIDES
+  VALIDATION_TECHNIQUE
+  COLLECTE_DOCUMENTS
+  PLANIFICATION_INSTALLATION
+  RAPPEL_ENTRETIEN
+  AUTRE
+}
+
+enum TaskStatus {
+  A_FAIRE
+  EN_COURS
+  TERMINEE
+  ANNULEE
+}
+
+model Task {
+  id            String       @id @default(cuid())
+  opportunityId String?
+  opportunity   Opportunity? @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  type          TaskType
+  title         String
+  description   String?
+  assigneeRole  Role?
+  assigneeId    String?
+  assignee      User?        @relation("TaskAssignee", fields: [assigneeId], references: [id])
+  dueDate       DateTime?
+  status        TaskStatus   @default(A_FAIRE)
+  completedAt   DateTime?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  @@index([status, dueDate])
+  @@index([opportunityId])
+}
+
+model MaintenanceReminder {
+  id             String       @id @default(cuid())
+  installationId String
+  installation   Installation @relation(fields: [installationId], references: [id], onDelete: Cascade)
+  /// Date de déclenchement du rappel (règle paramétrable : début de la 4e année)
+  dueDate        DateTime
+  year           Int
+  status         TaskStatus   @default(A_FAIRE)
+  note           String?
+  createdAt      DateTime     @default(now())
+
+  @@index([dueDate, status])
+}
+
+// ====================== PARAMÉTRAGE / TEXTES / AUDIT ========================
+
+enum SettingType {
+  STRING
+  INT
+  BOOLEAN
+  JSON
+}
+
+/// Paramètres généraux administrables sans développement.
+model Setting {
+  id                 String      @id @default(cuid())
+  key                String      @unique
+  label              String
+  category           String
+  type               SettingType
+  value              String
+  description        String?
+  /// true = la valeur doit être validée avant usage en production
+  requiresValidation Boolean     @default(false)
+  updatedById        String?
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+
+  @@index([category])
+}
+
+/// Textes commerciaux et contractuels versionnés (garantie, CGV, mentions…).
+model TextTemplate {
+  id                      String    @id @default(cuid())
+  code                    String
+  label                   String
+  /// Contenu au format texte simple ou markdown léger
+  content                 String
+  version                 Int       @default(1)
+  /// true tant que le texte n'a pas reçu de validation contractuelle
+  requiresLegalValidation Boolean   @default(false)
+  validatedBy             String?
+  validatedAt             DateTime?
+  validFrom               DateTime
+  validUntil              DateTime?
+  active                  Boolean   @default(true)
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
+
+  @@index([code, active, validFrom])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id])
+  action    String
+  entity    String
+  entityId  String?
+  /// Valeur avant / après pour les modifications de paramètres sensibles
+  before    Json?
+  after     Json?
+  reason    String?
+  ipAddress String?
+  createdAt DateTime @default(now())
+
+  @@index([entity, entityId, createdAt])
+  @@index([userId, createdAt])
+}
+
+/// File d'attente de synchronisation hors connexion.
+/// V1 : le client met en cache localement et rejoue les mutations idempotentes.
+model SyncOperation {
+  id         String    @id @default(cuid())
+  /// Identifiant généré côté client — garantit l'idempotence (pas de doublon)
+  clientOpId String    @unique
+  userId     String
+  entity     String
+  operation  String
+  payload    Json
+  appliedAt  DateTime?
+  error      String?
+  createdAt  DateTime  @default(now())
+
+  @@index([userId, appliedAt])
+}
