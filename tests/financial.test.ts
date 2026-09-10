@@ -7,7 +7,12 @@ import { bonusEcologique, ceeScheme, incomeThresholdScheme, mprScheme, priceRule
 
 const ISSUED = new Date('2026-09-10T09:00:00.000Z');
 
-const block = (salePriceCents: number, mpr = 0, cee = 0, discount = bonusEcologique) =>
+const block = (
+  salePriceCents: number,
+  mpr = 0,
+  cee = 0,
+  discount: typeof bonusEcologique | null = bonusEcologique,
+) =>
   buildFinancialBlock({
     salePriceCents,
     discount,

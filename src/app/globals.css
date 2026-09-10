@@ -1,0 +1,284 @@
+@import "tailwindcss";
+
+/* ==========================================================================
+   Système de design — CRM terrain Rapide Chauffage
+   Pensé pour un usage à une main sur iPhone, en extérieur, parfois au soleil :
+   contrastes élevés, cibles tactiles d'au moins 48 px, typographie large.
+   ========================================================================== */
+
+@theme {
+  --color-encre-950: #0a1628;
+  --color-encre-900: #0f2038;
+  --color-encre-800: #1a2f4d;
+  --color-encre-700: #26415f;
+  --color-encre-500: #55708f;
+  --color-encre-300: #a7b8cc;
+  --color-encre-100: #e2e9f1;
+  --color-encre-50: #f3f6fa;
+
+  --color-flamme-700: #b8410f;
+  --color-flamme-600: #d94f14;
+  --color-flamme-500: #f4661f;
+  --color-flamme-100: #ffe8dc;
+  --color-flamme-50: #fff4ee;
+
+  --color-menthe-700: #056e51;
+  --color-menthe-600: #068863;
+  --color-menthe-500: #0aa87c;
+  --color-menthe-100: #d3f4e9;
+  --color-menthe-50: #ecfbf6;
+
+  --color-ambre-700: #9a5b06;
+  --color-ambre-600: #c27503;
+  --color-ambre-100: #fdeecd;
+  --color-ambre-50: #fff9ee;
+
+  --color-rubis-700: #a51c2e;
+  --color-rubis-600: #c8253a;
+  --color-rubis-100: #fbdfe3;
+  --color-rubis-50: #fef2f3;
+
+  --font-sans: "Inter", ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+
+  --radius-card: 1rem;
+  --radius-pill: 999px;
+}
+
+@layer base {
+  :root {
+    color-scheme: light;
+    --surface: #ffffff;
+    --surface-sunken: var(--color-encre-50);
+    --border-soft: var(--color-encre-100);
+  }
+
+  * {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html {
+    /* Évite le zoom automatique iOS sur les champs de saisie. */
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    background: var(--surface-sunken);
+    color: var(--color-encre-900);
+    font-family: var(--font-sans);
+    font-feature-settings: "cv02", "cv03", "cv04", "tnum";
+    min-height: 100dvh;
+    overscroll-behavior-y: none;
+  }
+
+  /* Sur iOS, une police < 16 px déclenche un zoom à la mise au point. */
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+
+  h1, h2, h3 {
+    letter-spacing: -0.02em;
+  }
+}
+
+@layer components {
+  /* ------------------------------- Surfaces ----------------------------- */
+  .carte {
+    background: var(--surface);
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius-card);
+    box-shadow: 0 1px 2px rgb(10 22 40 / 0.04), 0 8px 24px -12px rgb(10 22 40 / 0.12);
+  }
+
+  .carte-plate {
+    background: var(--surface);
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius-card);
+  }
+
+  /* -------------------------------- Boutons ----------------------------- */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 3rem;
+    padding: 0.75rem 1.25rem;
+    border-radius: 0.875rem;
+    font-weight: 600;
+    font-size: 1rem;
+    line-height: 1.25;
+    transition: transform 120ms ease, box-shadow 120ms ease, background-color 120ms ease;
+    cursor: pointer;
+    text-align: center;
+  }
+  .btn:active:not(:disabled) { transform: scale(0.98); }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn:focus-visible { outline: 3px solid var(--color-flamme-500); outline-offset: 2px; }
+
+  .btn-principal {
+    background: var(--color-flamme-600);
+    color: #fff;
+    box-shadow: 0 6px 16px -6px rgb(217 79 20 / 0.6);
+  }
+  .btn-principal:hover:not(:disabled) { background: var(--color-flamme-700); }
+
+  .btn-secondaire {
+    background: var(--surface);
+    color: var(--color-encre-800);
+    border: 1.5px solid var(--color-encre-100);
+  }
+  .btn-secondaire:hover:not(:disabled) { border-color: var(--color-encre-300); }
+
+  .btn-sombre {
+    background: var(--color-encre-900);
+    color: #fff;
+  }
+  .btn-sombre:hover:not(:disabled) { background: var(--color-encre-800); }
+
+  .btn-discret {
+    background: transparent;
+    color: var(--color-encre-700);
+    min-height: 2.5rem;
+    padding: 0.5rem 0.75rem;
+  }
+  .btn-discret:hover:not(:disabled) { background: var(--color-encre-50); }
+
+  .btn-danger {
+    background: var(--color-rubis-600);
+    color: #fff;
+  }
+
+  .btn-large {
+    min-height: 3.5rem;
+    font-size: 1.0625rem;
+    width: 100%;
+  }
+
+  /* -------------------------------- Champs ------------------------------ */
+  .champ {
+    display: block;
+    width: 100%;
+    min-height: 3rem;
+    padding: 0.75rem 0.875rem;
+    background: var(--surface);
+    border: 1.5px solid var(--color-encre-100);
+    border-radius: 0.75rem;
+    color: var(--color-encre-900);
+    transition: border-color 120ms ease, box-shadow 120ms ease;
+  }
+  .champ::placeholder { color: var(--color-encre-300); }
+  .champ:focus {
+    outline: none;
+    border-color: var(--color-flamme-500);
+    box-shadow: 0 0 0 3px var(--color-flamme-100);
+  }
+  .champ:disabled { background: var(--color-encre-50); color: var(--color-encre-500); }
+  .champ[aria-invalid="true"] { border-color: var(--color-rubis-600); }
+
+  .etiquette {
+    display: block;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--color-encre-700);
+    margin-bottom: 0.375rem;
+    letter-spacing: 0.01em;
+  }
+
+  /* Boutons radio en grandes cibles tactiles (Oui/Non, choix de liste). */
+  .choix {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 3.25rem;
+    padding: 0.75rem 1rem;
+    border: 1.5px solid var(--color-encre-100);
+    border-radius: 0.875rem;
+    background: var(--surface);
+    font-weight: 600;
+    color: var(--color-encre-700);
+    cursor: pointer;
+    text-align: center;
+    transition: all 120ms ease;
+  }
+  .choix:has(input:checked) {
+    border-color: var(--color-flamme-600);
+    background: var(--color-flamme-50);
+    color: var(--color-flamme-700);
+    box-shadow: 0 0 0 1px var(--color-flamme-600) inset;
+  }
+  .choix input { position: absolute; opacity: 0; pointer-events: none; }
+
+  /* Cases à cocher « option » avec montant. */
+  .option-carte {
+    display: flex;
+    align-items: center;
+    gap: 0.875rem;
+    width: 100%;
+    padding: 1rem;
+    border: 1.5px solid var(--color-encre-100);
+    border-radius: 0.875rem;
+    background: var(--surface);
+    cursor: pointer;
+    transition: all 120ms ease;
+    text-align: left;
+  }
+  .option-carte:has(input:checked) {
+    border-color: var(--color-menthe-600);
+    background: var(--color-menthe-50);
+  }
+
+  /* -------------------------------- Badges ------------------------------ */
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.25rem 0.625rem;
+    border-radius: var(--radius-pill);
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .badge-neutre { background: var(--color-encre-100); color: var(--color-encre-700); }
+  .badge-succes { background: var(--color-menthe-100); color: var(--color-menthe-700); }
+  .badge-alerte { background: var(--color-ambre-100); color: var(--color-ambre-700); }
+  .badge-danger { background: var(--color-rubis-100); color: var(--color-rubis-700); }
+  .badge-info   { background: #dbeafe; color: #1d4ed8; }
+
+  /* ------------------------------- Alertes ------------------------------ */
+  .alerte {
+    display: flex;
+    gap: 0.75rem;
+    padding: 0.875rem 1rem;
+    border-radius: 0.875rem;
+    font-size: 0.9375rem;
+    line-height: 1.45;
+    border: 1px solid transparent;
+  }
+  .alerte-info { background: var(--color-encre-50); border-color: var(--color-encre-100); color: var(--color-encre-800); }
+  .alerte-attention { background: var(--color-ambre-50); border-color: var(--color-ambre-100); color: var(--color-ambre-700); }
+  .alerte-bloquant { background: var(--color-rubis-50); border-color: var(--color-rubis-100); color: var(--color-rubis-700); }
+  .alerte-succes { background: var(--color-menthe-50); border-color: var(--color-menthe-100); color: var(--color-menthe-700); }
+
+  /* Chiffres monétaires : chasse fixe pour un alignement parfait. */
+  .montant { font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+}
+
+@layer utilities {
+  .zone-sure-bas { padding-bottom: max(1rem, env(safe-area-inset-bottom)); }
+  .zone-sure-haut { padding-top: max(0.5rem, env(safe-area-inset-top)); }
+  .defilement-x {
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .defilement-x::-webkit-scrollbar { display: none; }
+}
+
+@media print {
+  .sans-impression { display: none !important; }
+  body { background: #fff; }
+}
