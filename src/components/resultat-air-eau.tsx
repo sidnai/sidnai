@@ -11,9 +11,12 @@ const STATUT_LIBELLE: Record<AirWaterSizingResult['status'], { texte: string; ba
 export function ResultatAirEau({
   resultat,
   opportuniteId,
+  sizingId,
 }: {
   resultat: AirWaterSizingResult;
   opportuniteId: string;
+  /** Identifiant du dernier calcul enregistré, pour l'export PDF de la note. */
+  sizingId?: string | null;
 }) {
   const statut = STATUT_LIBELLE[resultat.status];
   const a = resultat.assumptions;
@@ -95,6 +98,17 @@ export function ResultatAirEau({
       )}
 
       <Alertes warnings={resultat.warnings} titre="Contrôles" />
+
+      {sizingId && (
+        <Link
+          href={`/api/note-dimensionnement/${sizingId}/pdf`}
+          target="_blank"
+          rel="noopener"
+          className="btn btn-secondaire btn-large"
+        >
+          Exporter la note de dimensionnement (PDF)
+        </Link>
+      )}
 
       <Link href={`/opportunites/${opportuniteId}/solution`} className="btn btn-principal btn-large">
         Continuer vers la solution

@@ -81,7 +81,11 @@ export default async function PageDimensionnement({ params }: { params: Promise<
       <FormulaireDimensionnement action={action} consigne={consigne} systeme={opportunite.systemType} />
 
       {opportunite.systemType === 'AIR_EAU' ? (
-        <ResultatAirEau resultat={apercu as Awaited<ReturnType<typeof calculerAirEau>>} opportuniteId={id} />
+        <ResultatAirEau
+          resultat={apercu as Awaited<ReturnType<typeof calculerAirEau>>}
+          opportuniteId={id}
+          sizingId={dernier?.id ?? null}
+        />
       ) : (
         <ResultatAirAir resultat={apercu as Awaited<ReturnType<typeof calculerAirAir>>} opportuniteId={id} />
       )}
