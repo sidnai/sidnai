@@ -51,6 +51,16 @@ export async function signerDevis(
   });
   if (!parsed.success) return { erreur: parsed.error.issues[0]?.message ?? 'Signature invalide.' };
 
+  // Une configuration incomplète ne doit jamais être découverte au moment de
+  // faire signer : on le dit clairement plutôt que de laisser échouer l'écran.
+  const { blocagesConfiguration } = await import('@/lib/server/configuration');
+  const blocages = blocagesConfiguration();
+  if (blocages.length > 0) {
+    return {
+      erreur: `Signature impossible, configuration incomplète : ${blocages.map((b) => b.detail).join(' ')}`,
+    };
+  }
+
   const opportunite = await chargerOpportunite(opportuniteId, user);
   const { quote, version } = devisCourant(opportunite);
   if (!quote || !version) return { erreur: "Aucun devis à signer." };
@@ -74,10 +84,19 @@ export async function signerDevis(
   const signatureBuffer = Buffer.from(base64, 'base64');
   if (signatureBuffer.byteLength > 2 * 1024 * 1024) return { erreur: 'Signature trop volumineuse.' };
 
-  const signatureStockee = await storeFile(signatureBuffer, { prefix: 'signatures' });
+  let signatureStockee: Awaited<ReturnType<typeof storeFile>>;
+  try {
+    signatureStockee = await storeFile(signatureBuffer, { prefix: 'signatures' });
+  } catch (erreur) {
+    return {
+      erreur: `Impossible d'enregistrer la signature : ${erreur instanceof Error ? erreur.message : 'erreur de stockage'}. Aucun devis n'a été signé.`,
+    };
+  }
 
   // PDF définitif, rendu depuis le snapshot figé.
-  const { buffer, hash } = await rendreDevisPdf({
+  let rendu: Awaited<ReturnType<typeof rendreDevisPdf>>;
+  try {
+    rendu = await rendreDevisPdf({
     version: { ...version, lines: version.lines },
     numero: quote.number,
     client: opportunite.customer,
@@ -86,8 +105,14 @@ export async function signerDevis(
       postalCode: opportunite.property.postalCode,
       city: opportunite.property.city,
       pdl: opportunite.property.electrical?.pdlPrm ?? null,
-    },
-  });
+      },
+    });
+  } catch (erreur) {
+    return {
+      erreur: `Impossible de générer le PDF définitif : ${erreur instanceof Error ? erreur.message : 'erreur inconnue'}. Aucun devis n'a été signé.`,
+    };
+  }
+  const { buffer, hash } = rendu;
   const pdfStocke = await storeFile(buffer, { prefix: 'devis' });
 
   const headerList = await headers();
@@ -227,4 +252,62 @@ export async function proposerDateInstallation(
 
   revalidatePath(`/opportunites/${opportuniteId}`, 'layout');
   return { succes: 'Date prévisionnelle enregistrée.' };
+}
+
+/**
+ * Envoi du devis signé au client.
+ * Le PDF transmis est l'exemplaire FIGÉ conservé au moment de la signature,
+ * jamais un nouveau rendu.
+ */
+export async function envoyerDevisSigne(
+  opportuniteId: string,
+  _prev: EtatFormulaire,
+  _formData: FormData,
+): Promise<EtatFormulaire> {
+  const user = await requireUser();
+  assertCan(user.role, 'quote:sign');
+
+  const opportunite = await chargerOpportunite(opportuniteId, user);
+  const { quote, version } = devisCourant(opportunite);
+  if (!quote || !version?.signature) return { erreur: "Aucun devis signé à envoyer." };
+
+  const destinataire = version.signature.signerEmail ?? opportunite.customer.email;
+  if (!destinataire) {
+    return { erreur: "Aucune adresse e-mail connue pour ce client. Renseignez-la sur la fiche client." };
+  }
+  if (!version.pdfStorageKey) return { erreur: 'Le PDF signé est introuvable.' };
+
+  const { readStoredFile } = await import('@/lib/server/storage');
+  const { corpsDevisSigne, envoyerAuClient } = await import('@/lib/server/envoi');
+  const settings = await getCrmSettings();
+  const contenu = await readStoredFile(version.pdfStorageKey);
+
+  const civilites: Record<string, string> = { M: 'Monsieur', MME: 'Madame', M_ET_MME: 'Madame, Monsieur' };
+
+  const resultat = await envoyerAuClient(
+    {
+      destinataire,
+      sujet: `Votre devis ${quote.number} — ${settings.company.name ?? 'Rapide Chauffage'}`,
+      corps: corpsDevisSigne({
+        civilite: civilites[opportunite.customer.civility] ?? '',
+        nom: `${opportunite.customer.firstName} ${opportunite.customer.lastName}`,
+        numeroDevis: quote.number,
+        entreprise: settings.company.name ?? 'Rapide Chauffage',
+      }),
+      piecesJointes: [
+        {
+          nomFichier: `Devis-${quote.number}-signe.pdf`,
+          contenu,
+          typeMime: 'application/pdf',
+        },
+      ],
+    },
+    { userId: user.id, entity: 'QuoteVersion', entityId: version.id },
+  );
+
+  revalidatePath(`/opportunites/${opportuniteId}`, 'layout');
+
+  if (resultat.statut === 'ENVOYE') return { succes: resultat.detail };
+  // On n'annonce jamais un envoi qui n'a pas eu lieu.
+  return { erreur: resultat.detail };
 }

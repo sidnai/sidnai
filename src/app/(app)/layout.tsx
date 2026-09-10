@@ -10,7 +10,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   return (
     <div className="min-h-dvh">
-      <header className="sans-impression sticky top-0 z-40 border-b border-encre-100 bg-white/95 backdrop-blur zone-sure-haut">
+      <header className="sans-impression sticky top-0 z-40 border-b border-encre-100 bg-white zone-sure-haut">
         <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-2.5">
           <Link href="/" className="flex items-center gap-2.5">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-flamme-600 text-sm font-black text-white">

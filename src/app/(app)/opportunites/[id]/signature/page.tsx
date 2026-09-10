@@ -8,6 +8,8 @@ import { Carte, LigneInfo, Vide } from '@/components/ui';
 import { ControlesDevis } from '@/components/controles-devis';
 import { PadSignature } from '@/components/pad-signature';
 import { FormulaireDateInstallation } from '@/components/formulaire-date-installation';
+import { EnvoiDevis } from '@/components/envoi-devis';
+import { messagerieConfiguree } from '@/lib/server/envoi';
 import { formatCentsCompact } from '@/lib/money';
 
 export default async function PageSignature({ params }: { params: Promise<{ id: string }> }) {
@@ -74,6 +76,14 @@ export default async function PageSignature({ params }: { params: Promise<{ id: 
             Collecter les documents
           </Link>
         </div>
+
+        <Carte titre="Transmettre au client">
+          <EnvoiDevis
+            opportuniteId={id}
+            destinataire={signature.signerEmail ?? opportunite.customer.email}
+            messagerieConfiguree={messagerieConfiguree()}
+          />
+        </Carte>
 
         <FormulaireDateInstallation
           opportuniteId={id}

@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { prisma } from '@/lib/db';
 import { Carte } from '@/components/ui';
+import { verifierConfiguration } from '@/lib/server/configuration';
 
 export const dynamic = 'force-dynamic';
 
@@ -67,8 +68,43 @@ export default async function AdminAccueil() {
     },
   ].filter((point) => point.nombre > 0);
 
+  const configuration = verifierConfiguration();
+  const configurationKo = configuration.filter((point) => !point.ok);
+
   return (
     <div className="space-y-4">
+      <Carte
+        titre="Configuration technique"
+        action={
+          <span className={`badge ${configurationKo.some((p) => p.critique) ? 'badge-danger' : 'badge-succes'}`}>
+            {configurationKo.some((p) => p.critique) ? 'Action requise' : 'Opérationnelle'}
+          </span>
+        }
+      >
+        <ul className="space-y-2">
+          {configuration.map((point) => (
+            <li key={point.cle} className="flex gap-3">
+              <span
+                aria-hidden
+                className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-black ${
+                  point.ok
+                    ? 'bg-menthe-100 text-menthe-700'
+                    : point.critique
+                      ? 'bg-rubis-100 text-rubis-700'
+                      : 'bg-ambre-100 text-ambre-700'
+                }`}
+              >
+                {point.ok ? '✓' : point.critique ? '✕' : '!'}
+              </span>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-encre-900">{point.libelle}</p>
+                <p className="text-xs text-encre-500">{point.detail}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </Carte>
+
       {points.length === 0 ? (
         <div className="alerte alerte-succes">
           Tous les points de paramétrage identifiés sont renseignés.
