@@ -115,7 +115,7 @@ export function resolveBaseTemperature(
         warning(
           'TBASE_SAISIE_MANUELLEMENT',
           'ATTENTION',
-          `Température de base saisie manuellement (${(overrideDeciC / 10).toFixed(1)} °C). Elle doit être justifiée par le professionnel signataire de la note.`,
+          `Température de base saisie manuellement (${(overrideDeciC / 10).toFixed(1).replace('.', ',')} °C). Elle doit être justifiée par le professionnel signataire de la note.`,
         ),
       ],
     };

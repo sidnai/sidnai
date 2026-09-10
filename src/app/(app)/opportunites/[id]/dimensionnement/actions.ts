@@ -19,6 +19,8 @@ import type { EtatFormulaire } from '@/app/(app)/opportunites/actions';
 const parametresSchema = z.object({
   indoorSetpointC: z.coerce.number().int().min(10).max(30),
   baseTempOverrideC: z.union([z.coerce.number().min(-30).max(20), z.literal('').transform(() => null)]).nullable(),
+  /** Coefficient G en W/(m³·K), saisi directement le cas échéant. */
+  coefficientG: z.union([z.coerce.number().min(0.1).max(10), z.literal('').transform(() => null)]).nullable(),
 });
 
 export async function lancerDimensionnement(
@@ -35,16 +37,19 @@ export async function lancerDimensionnement(
 
   const parsed = parametresSchema.safeParse({
     indoorSetpointC: formData.get('indoorSetpointC'),
-    baseTempOverrideC: formData.get('baseTempOverrideC') ?? '',
+    baseTempOverrideC: String(formData.get('baseTempOverrideC') ?? '').replace(',', '.'),
+    coefficientG: String(formData.get('coefficientG') ?? '').replace(',', '.'),
   });
   if (!parsed.success) {
-    return { erreur: 'Renseignez la température intérieure de consigne (entre 10 et 30 °C).' };
+    return { erreur: parsed.error.issues[0]?.message ?? 'Vérifiez les paramètres de calcul.' };
   }
 
   const parametres = {
     indoorSetpointC: parsed.data.indoorSetpointC,
     baseTempOverrideDeciC:
       parsed.data.baseTempOverrideC === null ? null : Math.round(parsed.data.baseTempOverrideC * 10),
+    coefficientOverrideMilli:
+      parsed.data.coefficientG === null ? null : Math.round(parsed.data.coefficientG * 1000),
   };
 
   const sizingId =

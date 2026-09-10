@@ -99,3 +99,19 @@ export const euro = (cents: Cents): string => normaliserEspaces(formatCents(cent
 
 /** Montant formaté sans les centimes quand ils sont nuls, sûr pour le PDF. */
 export const euroCourt = (cents: Cents): string => normaliserEspaces(formatCentsCompact(cents));
+
+
+/** Nombre formaté à la française (virgule décimale), sûr pour le PDF. */
+export function nombreFr(valeur: number, decimales = 2): string {
+  return normaliserEspaces(
+    new Intl.NumberFormat('fr-FR', {
+      minimumFractionDigits: decimales,
+      maximumFractionDigits: decimales,
+    }).format(valeur),
+  );
+}
+
+/** Puissance en watts, avec son équivalent en kilowatts. */
+export function puissanceFr(watts: number): { w: string; kw: string } {
+  return { w: `${nombreFr(watts, 0)} W`, kw: `${nombreFr(watts / 1000, 2)} kW` };
+}

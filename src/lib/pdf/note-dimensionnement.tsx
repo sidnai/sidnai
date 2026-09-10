@@ -8,7 +8,7 @@
  */
 
 import { Document, Image, Page, Text, View } from '@react-pdf/renderer';
-import { COULEURS, dateFr, styles } from './theme';
+import { COULEURS, dateFr, nombreFr, puissanceFr, styles } from './theme';
 
 export interface DonneesNotePdf {
   reference: string;
@@ -24,7 +24,12 @@ export interface DonneesNotePdf {
   beneficiaire: { nom: string; adresse: string; codePostal: string; ville: string };
   chantier: { adresse: string; codePostal: string; ville: string };
   surfaceChauffeeM2: number | null;
+  typeLogement: string | null;
+  anneeConstruction: number | null;
+  isolation: string | null;
+  chauffageExistant: string | null;
   emetteurs: string | null;
+  alimentation: string | null;
   consigneC: number | null;
   baseTempC: number | null;
   baseTempSource: string | null;
@@ -34,19 +39,28 @@ export interface DonneesNotePdf {
   coefficient: number | null;
   coefficientValide: boolean;
   volumeM3: number | null;
+  hauteurM: number | null;
   deltaTK: number | null;
   deperditionsW: number | null;
   margeBps: number;
   puissanceRequiseW: number | null;
+  /** Point de performance constructeur retenu (35 ou 55 °C). */
+  pointComparaisonC: number | null;
+  pointJustification: string | null;
   machine: {
     marque: string;
     gamme: string;
     modele: string;
     reference: string;
     alimentation: string | null;
-    puissanceNominaleW: number | null;
-    puissanceDisponibleW: number | null;
-    baseComparaison: string;
+    /** Puissances disponibles aux deux points publiés, en watts. */
+    puissanceW35: number | null;
+    copW35: number | null;
+    puissanceW55: number | null;
+    copW55: number | null;
+    fluide: string | null;
+    departMaxC: number;
+    couvertureBps: number | null;
   } | null;
   etasMention: string;
   statut: string;
@@ -56,9 +70,18 @@ export interface DonneesNotePdf {
 
 function Ligne({ label, valeur }: { label: string; valeur: string }) {
   return (
-    <View style={[styles.ligne, { paddingVertical: 3, borderBottomWidth: 1, borderBottomColor: COULEURS.grisTresClair }]}>
-      <Text style={{ color: COULEURS.gris }}>{label}</Text>
-      <Text style={styles.gras}>{valeur}</Text>
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'flex-start',
+        gap: 16,
+        paddingVertical: 4,
+        borderBottomWidth: 1,
+        borderBottomColor: COULEURS.grisTresClair,
+      }}
+    >
+      <Text style={{ color: COULEURS.gris, flex: 1 }}>{label}</Text>
+      <Text style={[styles.gras, { flex: 1, textAlign: 'right' }]}>{valeur}</Text>
     </View>
   );
 }
@@ -123,12 +146,21 @@ export function NoteDimensionnementPdf({ d }: { d: DonneesNotePdf }) {
         <Text style={styles.h2}>DONNÉES DU LOGEMENT ET HYPOTHÈSES</Text>
         <View style={styles.carte}>
           <Ligne label="Surface chauffée par la PAC" valeur={ou(d.surfaceChauffeeM2, ' m²')} />
+          <Ligne
+            label="Hauteur sous plafond"
+            valeur={d.hauteurM === null ? 'non renseignée' : `${nombreFr(d.hauteurM, 2)} m`}
+          />
           <Ligne label="Volume chauffé" valeur={ou(d.volumeM3, ' m³')} />
+          <Ligne label="Type de logement" valeur={ou(d.typeLogement)} />
+          <Ligne label="Année de construction" valeur={ou(d.anneeConstruction)} />
+          <Ligne label="Niveau d'isolation" valeur={ou(d.isolation)} />
+          <Ligne label="Chauffage existant" valeur={ou(d.chauffageExistant)} />
           <Ligne label="Type d'émetteurs" valeur={ou(d.emetteurs)} />
+          <Ligne label="Alimentation électrique" valeur={ou(d.alimentation)} />
           <Ligne label="Température intérieure de consigne" valeur={ou(d.consigneC, ' °C')} />
           <Ligne
             label="Température extérieure de base (Tbase)"
-            valeur={d.baseTempC === null ? 'non renseignée' : `${d.baseTempC.toFixed(1)} °C`}
+            valeur={d.baseTempC === null ? 'non renseignée' : `${nombreFr(d.baseTempC, 1)} °C`}
           />
           <Ligne
             label="Source de la Tbase"
@@ -140,7 +172,7 @@ export function NoteDimensionnementPdf({ d }: { d: DonneesNotePdf }) {
             valeur={
               d.coefficient === null
                 ? 'non renseigné — PARAMÉTRAGE REQUIS'
-                : `${d.coefficient.toFixed(3)} W/(m³·K)${d.coefficientValide ? ' (validé)' : ' — NON VALIDÉ'}`
+                : `${nombreFr(d.coefficient, 2)} W/(m³·K)${d.coefficientValide ? ' (validé)' : ' — non validé'}`
             }
           />
           <Ligne label="Température de départ du réseau" valeur={ou(d.departC, ' °C')} />
@@ -149,17 +181,30 @@ export function NoteDimensionnementPdf({ d }: { d: DonneesNotePdf }) {
         <Text style={styles.h2}>MÉTHODE DE CALCUL</Text>
         <View style={styles.carte}>
           <Text style={{ fontSize: 8.5 }}>{d.methode}</Text>
+          {d.pointJustification && (
+            <Text style={[styles.petit, { marginTop: 4 }]}>{d.pointJustification}</Text>
+          )}
         </View>
 
         <Text style={styles.h2}>RÉSULTATS</Text>
         <View style={{ flexDirection: 'row', gap: 10, marginBottom: 10 }}>
           <View style={[styles.carte, { flex: 1, marginBottom: 0, alignItems: 'center', backgroundColor: COULEURS.fond }]}>
-            <Text style={styles.petit}>DÉPERDITIONS À TBASE</Text>
-            <Text style={{ fontSize: 20, fontFamily: 'Helvetica-Bold' }}>{ou(d.deperditionsW, ' W')}</Text>
+            <Text style={[styles.petit, { lineHeight: 1.4 }]}>DÉPERDITIONS</Text>
+            <Text style={{ fontSize: 20, fontFamily: 'Helvetica-Bold', lineHeight: 1.35 }}>
+              {d.deperditionsW === null ? 'non renseigné' : puissanceFr(d.deperditionsW).w}
+            </Text>
+            <Text style={[styles.petit, { lineHeight: 1.4 }]}>
+              {d.deperditionsW === null ? ' ' : puissanceFr(d.deperditionsW).kw}
+            </Text>
           </View>
           <View style={[styles.carte, { flex: 1, marginBottom: 0, alignItems: 'center', backgroundColor: COULEURS.fond }]}>
-            <Text style={styles.petit}>PUISSANCE REQUISE</Text>
-            <Text style={{ fontSize: 20, fontFamily: 'Helvetica-Bold' }}>{ou(d.puissanceRequiseW, ' W')}</Text>
+            <Text style={[styles.petit, { lineHeight: 1.4 }]}>BESOIN THERMIQUE</Text>
+            <Text style={{ fontSize: 20, fontFamily: 'Helvetica-Bold', lineHeight: 1.35 }}>
+              {d.puissanceRequiseW === null ? 'non renseigné' : puissanceFr(d.puissanceRequiseW).w}
+            </Text>
+            <Text style={[styles.petit, { lineHeight: 1.4 }]}>
+              {d.puissanceRequiseW === null ? ' ' : puissanceFr(d.puissanceRequiseW).kw}
+            </Text>
           </View>
         </View>
         {d.margeBps > 0 && (
@@ -177,16 +222,32 @@ export function NoteDimensionnementPdf({ d }: { d: DonneesNotePdf }) {
               <Ligne label="Modèle" valeur={d.machine.modele} />
               <Ligne label="Référence exacte" valeur={d.machine.reference} />
               <Ligne label="Alimentation" valeur={ou(d.machine.alimentation)} />
-              <Ligne label="Puissance nominale" valeur={ou(d.machine.puissanceNominaleW, ' W')} />
               <Ligne
-                label="Puissance disponible aux conditions retenues"
+                label="Puissance disponible A-7/W35"
                 valeur={
-                  d.machine.puissanceDisponibleW === null
-                    ? 'non documentée — VALIDATION TECHNIQUE REQUISE'
-                    : `${d.machine.puissanceDisponibleW} W`
+                  d.machine.puissanceW35 === null
+                    ? 'non documentée'
+                    : `${nombreFr(d.machine.puissanceW35 / 1000, 2)} kW${d.machine.copW35 ? ` · COP ${nombreFr(d.machine.copW35 / 100, 2)}` : ''}`
                 }
               />
-              <Ligne label="Base de comparaison" valeur={d.machine.baseComparaison} />
+              <Ligne
+                label="Puissance disponible A-7/W55"
+                valeur={
+                  d.machine.puissanceW55 === null
+                    ? 'non documentée'
+                    : `${nombreFr(d.machine.puissanceW55 / 1000, 2)} kW${d.machine.copW55 ? ` · COP ${nombreFr(d.machine.copW55 / 100, 2)}` : ''}`
+                }
+              />
+              <Ligne
+                label="Point retenu pour la comparaison"
+                valeur={d.pointComparaisonC === null ? 'non déterminé' : `A-7/W${d.pointComparaisonC}`}
+              />
+              <Ligne
+                label="Couverture du besoin"
+                valeur={d.machine.couvertureBps === null ? 'non calculée' : `${nombreFr(d.machine.couvertureBps / 100, 0)} %`}
+              />
+              <Ligne label="Température maximale de départ" valeur={`${d.machine.departMaxC} °C`} />
+              <Ligne label="Fluide frigorigène" valeur={ou(d.machine.fluide)} />
             </>
           ) : (
             <Text style={{ color: COULEURS.ambre, fontFamily: 'Helvetica-Bold' }}>

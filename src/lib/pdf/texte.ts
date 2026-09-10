@@ -22,6 +22,16 @@ const REMPLACEMENTS: Record<string, string> = {
   '‒': '-',
   'Δ': 'Delta', // ΔT
   '∆': 'Delta',
+  'η': 'eta',   // ηs, efficacité saisonnière
+  'θ': 'theta',
+  'α': 'alpha',
+  'β': 'beta',
+  'γ': 'gamma',
+  'λ': 'lambda',
+  'ρ': 'rho',
+  'Σ': 'Somme',
+  'Ω': 'Ohm',
+  'π': 'pi',
   '≤': '<=',
   '≥': '>=',
   '≠': '!=',

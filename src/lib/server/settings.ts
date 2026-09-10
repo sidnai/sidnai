@@ -36,6 +36,8 @@ export interface CrmSettings {
   cashPaymentLimitCents: number;
   airAirMarginBps: number;
   airWaterSafetyMarginBps: number;
+  /** Couverture minimale attendue, en points de base. null = non paramétré. */
+  sizingCoverageAlertBps: number | null;
   indoorSetpointDefaultC: number | null;
   maintenanceFirstReminderYear: number;
   maintenanceRecurring: boolean;
@@ -66,6 +68,10 @@ export async function getCrmSettings(): Promise<CrmSettings> {
     cashPaymentLimitCents: settingInt(settings, 'CASH_PAYMENT_LIMIT_CENTS', 100_000),
     airAirMarginBps: settingInt(settings, 'AIR_AIR_MARGIN_BPS', 2_000),
     airWaterSafetyMarginBps: settingInt(settings, 'AIR_EAU_SAFETY_MARGIN_BPS', 0),
+    sizingCoverageAlertBps: (() => {
+      const brut = settingString(settings, 'SIZING_COVERAGE_ALERT_BPS');
+      return brut === null ? null : Number.parseInt(brut, 10);
+    })(),
     indoorSetpointDefaultC: setpointRaw === null ? null : Number.parseInt(setpointRaw, 10),
     maintenanceFirstReminderYear: settingInt(settings, 'MAINTENANCE_FIRST_REMINDER_YEAR', 4),
     maintenanceRecurring: settingBool(settings, 'MAINTENANCE_REMINDER_RECURRING', true),

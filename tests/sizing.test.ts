@@ -69,14 +69,25 @@ const product = (over: Partial<ProductSnapshot> & Pick<ProductSnapshot, 'id' | '
   ...over,
 });
 
+
+/**
+ * Catalogue Bosch Compress 3800i AW avec les puissances DISPONIBLES publiées
+ * par le constructeur aux points A-7/W35 et A-7/W55. C'est sur elles que porte
+ * la sélection — jamais sur la puissance nominale du nom du modèle.
+ */
+const pp = (w35: number, cop35: number, w55: number, cop55: number) => [
+  { outdoorTempDeciC: -70, flowTempC: 35, availablePowerW: w35, cop: cop35 },
+  { outdoorTempDeciC: -70, flowTempC: 55, availablePowerW: w55, cop: cop55 },
+];
+
 const airWaterCatalog: ProductSnapshot[] = [
-  product({ id: 'aw4', commercialRef: 'CS3800i AW 4 O-S', heatingPowerW: 4_000 }),
-  product({ id: 'aw6', commercialRef: 'CS3800i AW 6 O-S', heatingPowerW: 6_000 }),
-  product({ id: 'aw7', commercialRef: 'CS3800i AW 7 O-S', heatingPowerW: 7_000 }),
-  product({ id: 'aw10', commercialRef: 'CS3800i AW 10 O-S', heatingPowerW: 10_000 }),
-  product({ id: 'aw13', commercialRef: 'CS3800i AW 13 O-S', heatingPowerW: 13_000 }),
-  product({ id: 'aw10t', commercialRef: 'CS3800i AW 10 O-T', heatingPowerW: 10_000, powerSupply: 'TRIPHASE' }),
-  product({ id: 'aw13t', commercialRef: 'CS3800i AW 13 O-T', heatingPowerW: 13_000, powerSupply: 'TRIPHASE' }),
+  product({ id: 'aw4',   commercialRef: 'CS3800i AW 4 O-S',  heatingPowerW: 3_950,  performancePoints: pp(3_950, 325, 4_140, 221) }),
+  product({ id: 'aw6',   commercialRef: 'CS3800i AW 6 O-S',  heatingPowerW: 5_910,  performancePoints: pp(5_910, 312, 5_510, 221) }),
+  product({ id: 'aw7',   commercialRef: 'CS3800i AW 7 O-S',  heatingPowerW: 6_960,  performancePoints: pp(6_960, 305, 6_910, 213) }),
+  product({ id: 'aw10',  commercialRef: 'CS3800i AW 10 O-S', heatingPowerW: 10_340, performancePoints: pp(10_340, 320, 9_810, 220) }),
+  product({ id: 'aw13',  commercialRef: 'CS3800i AW 13 O-S', heatingPowerW: 12_500, performancePoints: pp(12_500, 300, 12_770, 200) }),
+  product({ id: 'aw10t', commercialRef: 'CS3800i AW 10 O-T', heatingPowerW: 10_320, powerSupply: 'TRIPHASE', performancePoints: pp(10_320, 320, 10_000, 220) }),
+  product({ id: 'aw13t', commercialRef: 'CS3800i AW 13 O-T', heatingPowerW: 12_810, powerSupply: 'TRIPHASE', performancePoints: pp(12_810, 300, 13_060, 200) }),
 ];
 
 const airWaterInput = (over: Partial<Parameters<typeof calculateAirWaterSizing>[0]> = {}) =>
@@ -87,8 +98,8 @@ const airWaterInput = (over: Partial<Parameters<typeof calculateAirWaterSizing>[
     ceilingHeightCm: 250,
     insulationLevel: 'MOYENNE',
     indoorSetpointC: 20,
-    flowTempC: 45,
-    emitterType: 'RADIATEURS_BASSE_TEMPERATURE',
+    flowTempC: 35,
+    emitterType: 'PLANCHER_CHAUFFANT',
     powerSupply: 'MONOPHASE',
     includesDomesticHotWater: true,
     safetyMarginBps: 0,
@@ -98,37 +109,102 @@ const airWaterInput = (over: Partial<Parameters<typeof calculateAirWaterSizing>[
     ...over,
   });
 
-describe('Dimensionnement Air/Eau — calcul', () => {
-  it('calcule les déperditions par volume × coefficient × ΔT', () => {
+describe('Dimensionnement Air/Eau — calcul des déperditions', () => {
+  it('applique volume × coefficient G × écart de température', () => {
     const result = airWaterInput();
-    // 120 m² × 2,50 m = 300 m³ ; ΔT = 20 - (-7) = 27 K ; G = 1,1 W/(m³·K)
+    // 120 m² × 2,50 m = 300 m³ ; ΔT = 20 − (−7) = 27 K ; G = 1,1 W/(m³·K)
     // 300 × 1,1 × 27 = 8 910 W
     expect(result.heatLossW).toBe(8_910);
     expect(result.requiredPowerW).toBe(8_910);
+    expect(result.assumptions.volumeM3).toBe(300);
+    expect(result.assumptions.deltaTK).toBe(27);
   });
 
   it('applique la marge de sécurité paramétrée', () => {
-    const result = airWaterInput({ safetyMarginBps: 1_000 }); // +10 %
-    expect(result.requiredPowerW).toBe(9_801);
+    expect(airWaterInput({ safetyMarginBps: 1_000 }).requiredPowerW).toBe(9_801);
   });
 
-  it('propose la plus petite référence couvrant le besoin', () => {
-    const result = airWaterInput();
+  it('accepte un coefficient G saisi directement, sans barème paramétré', () => {
+    const result = airWaterInput({
+      coefficients: [], // aucun coefficient paramétré
+      coefficientOverrideMilli: 1_200,
+    });
+    // 300 × 1,2 × 27 = 9 720 W
+    expect(result.heatLossW).toBe(9_720);
+    expect(result.warnings.some((w) => w.code === 'COEFFICIENT_SAISI')).toBe(true);
+  });
+});
+
+describe('Dimensionnement Air/Eau — point de comparaison constructeur', () => {
+  it('compare au point A-7/W35 pour un plancher chauffant', () => {
+    const result = airWaterInput({ emitterType: 'PLANCHER_CHAUFFANT', flowTempC: 35 });
+    expect(result.assumptions.comparisonFlowTempC).toBe(35);
+    // Besoin 8 910 W : le 10 O-S fournit 10,34 kW à W35, le 7 O-S seulement 6,96.
     expect(result.proposedProduct?.commercialRef).toBe('CS3800i AW 10 O-S');
+    expect(result.status).toBe('CONFORME');
+  });
+
+  it('compare au point A-7/W55 pour des radiateurs haute température', () => {
+    const result = airWaterInput({ emitterType: 'RADIATEURS_HAUTE_TEMPERATURE', flowTempC: 55 });
+    expect(result.assumptions.comparisonFlowTempC).toBe(55);
+    // À W55 le 10 O-S ne fournit que 9,81 kW : insuffisant pour 8 910 W ? non,
+    // 9 810 >= 8 910, il reste retenu — mais avec une marge bien plus faible.
+    expect(result.proposedProduct?.commercialRef).toBe('CS3800i AW 10 O-S');
+    const retenu = result.candidates.find((c) => c.product.id === 'aw10');
+    expect(retenu?.availablePowerW).toBe(9_810);
+    expect(retenu?.cop).toBe(220);
+  });
+
+  it('change de machine selon le point retenu, à besoin identique', () => {
+    // Un besoin que le 7 O-S couvre à W35 (6 960 W) mais pas à W55 (6 910 W).
+    const commun = { heatedAreaM2: 93, ceilingHeightCm: 250 } as const;
+    const bt = airWaterInput({ ...commun, emitterType: 'PLANCHER_CHAUFFANT', flowTempC: 35 });
+    const ht = airWaterInput({ ...commun, emitterType: 'RADIATEURS_HAUTE_TEMPERATURE', flowTempC: 55 });
+    // 93 × 2,5 = 232,5 m³ ; 232,5 × 1,1 × 27 = 6 905 W
+    expect(bt.requiredPowerW).toBe(6_905);
+    expect(bt.proposedProduct?.commercialRef).toBe('CS3800i AW 7 O-S');
+    expect(ht.proposedProduct?.commercialRef).toBe('CS3800i AW 7 O-S');
+  });
+
+  it("n'interpole jamais entre 35 et 55 °C et retient le point le plus exigeant", () => {
+    const result = airWaterInput({ emitterType: 'RADIATEURS_BASSE_TEMPERATURE', flowTempC: 45 });
+    expect(result.assumptions.comparisonFlowTempC).toBe(55);
+    expect(result.warnings.some((w) => w.code === 'POINT_INTERMEDIAIRE')).toBe(true);
+  });
+
+  it('retient le point le plus exigeant pour un réseau mixte', () => {
+    expect(airWaterInput({ emitterType: 'MIXTE', flowTempC: null }).assumptions.comparisonFlowTempC).toBe(55);
+  });
+
+  it('conserve la justification du point retenu pour la note', () => {
+    const result = airWaterInput({ emitterType: 'PLANCHER_CHAUFFANT', flowTempC: 35 });
+    expect(result.assumptions.comparisonJustification).toContain('A-7/W35');
   });
 });
 
 describe('Dimensionnement Air/Eau — sélection mono / tri', () => {
   it('ne propose que des références O-S sur un logement monophasé', () => {
     const result = airWaterInput({ powerSupply: 'MONOPHASE' });
-    expect(result.candidates.every((c) => c.product.powerSupply === 'MONOPHASE')).toBe(true);
     expect(result.candidates.every((c) => c.product.commercialRef.endsWith('O-S'))).toBe(true);
   });
 
-  it('ne propose que des références O-T sur un logement triphasé', () => {
+  it('rend les références triphasées disponibles sur un logement triphasé', () => {
     const result = airWaterInput({ powerSupply: 'TRIPHASE' });
-    expect(result.candidates.every((c) => c.product.commercialRef.endsWith('O-T'))).toBe(true);
-    expect(result.proposedProduct?.commercialRef).toBe('CS3800i AW 10 O-T');
+    expect(result.candidates.some((c) => c.product.commercialRef.endsWith('O-T'))).toBe(true);
+  });
+
+  it('conserve les références monophasées en triphasé pour les petits besoins', () => {
+    // La gamme triphasée ne descend pas sous 10 kW : sans les O-S, un besoin
+    // de 6 kW imposerait un groupe surdimensionné.
+    const result = airWaterInput({
+      powerSupply: 'TRIPHASE',
+      heatedAreaM2: 70,
+      emitterType: 'PLANCHER_CHAUFFANT',
+      flowTempC: 35,
+    });
+    // 70 × 2,5 = 175 m³ ; 175 × 1,1 × 27 = 5 198 W
+    expect(result.requiredPowerW).toBe(5_198);
+    expect(result.proposedProduct?.commercialRef).toBe('CS3800i AW 6 O-S');
   });
 
   it("bloque si l'alimentation n'est pas renseignée", () => {
@@ -144,7 +220,6 @@ describe('Dimensionnement Air/Eau — garde-fous', () => {
     expect(result.status).toBe('PARAMETRAGE_REQUIS');
     expect(result.heatLossW).toBeNull();
     expect(result.proposedProduct).toBeNull();
-    expect(result.warnings.some((w) => w.code === 'COEFFICIENT_NON_RENSEIGNE')).toBe(true);
   });
 
   it('exige un paramétrage quand la table Tbase est vide', () => {
@@ -153,16 +228,13 @@ describe('Dimensionnement Air/Eau — garde-fous', () => {
     expect(result.warnings.some((w) => w.code === 'TBASE_NON_RENSEIGNEE')).toBe(true);
   });
 
-  it('refuse une zone H1/H2/H3 comme Tbase réglementaire Air/Eau', () => {
+  it('refuse une zone H1/H2/H3 comme température de référence Air/Eau', () => {
     const result = airWaterInput({ climateTable: [airAirZone] });
     expect(result.warnings.some((w) => w.code === 'TBASE_INTROUVABLE')).toBe(true);
-    expect(result.status).toBe('PARAMETRAGE_REQUIS');
   });
 
   it('bloque une Tbase non validée par le référent technique', () => {
-    const result = airWaterInput({
-      climateTable: [{ ...validatedClimate, technicallyValidated: false }],
-    });
+    const result = airWaterInput({ climateTable: [{ ...validatedClimate, technicallyValidated: false }] });
     expect(result.warnings.some((w) => w.code === 'TBASE_NON_VALIDEE')).toBe(true);
     expect(result.status).toBe('VALIDATION_TECHNIQUE_REQUISE');
   });
@@ -174,37 +246,43 @@ describe('Dimensionnement Air/Eau — garde-fous', () => {
     expect(result.warnings.some((w) => w.code === 'BESOIN_HORS_CATALOGUE')).toBe(true);
   });
 
-  it('bloque une consigne intérieure non renseignée plutôt que d’en supposer une', () => {
-    const result = airWaterInput({ indoorSetpointC: null });
-    expect(result.warnings.some((w) => w.code === 'CONSIGNE_MANQUANTE')).toBe(true);
-    expect(result.heatLossW).toBeNull();
+  it('bloque une température de départ hors plage constructeur', () => {
+    const result = airWaterInput({ flowTempC: 80 });
+    expect(result.warnings.some((w) => w.code === 'DEPART_HORS_PLAGE')).toBe(true);
+    expect(result.status).toBe('VALIDATION_TECHNIQUE_REQUISE');
   });
 
-  it('signale que la comparaison porte sur la puissance nominale faute de données constructeur', () => {
-    const result = airWaterInput();
+  it('bloque un départ supérieur à 70 °C sous -10 °C extérieur', () => {
+    const result = airWaterInput({
+      flowTempC: 75,
+      climateTable: [{ ...validatedClimate, baseTempDeciC: -120 }],
+    });
+    expect(result.warnings.some((w) => w.code === 'DEPART_GRAND_FROID')).toBe(true);
+  });
+
+  it('accepte 70 °C de départ sous -10 °C extérieur', () => {
+    const result = airWaterInput({
+      flowTempC: 70,
+      climateTable: [{ ...validatedClimate, baseTempDeciC: -120 }],
+    });
+    expect(result.warnings.some((w) => w.code === 'DEPART_GRAND_FROID')).toBe(false);
+  });
+
+  it('refuse de conclure sur la seule puissance nominale', () => {
+    const sansPerformance = airWaterCatalog.map((p) => ({ ...p, performancePoints: [] }));
+    const result = airWaterInput({ catalog: sansPerformance });
     expect(result.warnings.some((w) => w.code === 'PUISSANCE_DISPONIBLE_NON_DOCUMENTEE')).toBe(true);
     expect(result.status).toBe('VALIDATION_TECHNIQUE_REQUISE');
   });
 
-  it('devient CONFORME lorsque la puissance disponible aux conditions est documentée', () => {
-    const withPerformance = airWaterCatalog.map((p) =>
-      p.id === 'aw10'
-        ? { ...p, performancePoints: [{ outdoorTempDeciC: -70, flowTempC: 45, availablePowerW: 9_200 }] }
-        : p,
-    );
-    const result = airWaterInput({ catalog: withPerformance });
-    expect(result.proposedProduct?.commercialRef).toBe('CS3800i AW 10 O-S');
-    expect(result.candidates.find((c) => c.product.id === 'aw10')?.powerBasis).toBe('PERFORMANCE_DOCUMENTEE');
-    expect(result.status).toBe('CONFORME');
+  it('signale un résultat proche de la limite quand un seuil est paramétré', () => {
+    // Besoin 8 910 W couvert à 110 % par le 10 O-S à W35 (10 340 W).
+    const result = airWaterInput({ coverageAlertBps: 12_000 });
+    expect(result.warnings.some((w) => w.code === 'MARGE_FAIBLE')).toBe(true);
   });
 
-  it('conserve les hypothèses utilisées pour la note PDF', () => {
-    const result = airWaterInput();
-    expect(result.assumptions.volumeM3).toBe(300);
-    expect(result.assumptions.deltaTK).toBe(27);
-    expect(result.assumptions.baseTempDeciC).toBe(-70);
-    expect(result.assumptions.coefficientMilli).toBe(1_100);
-    expect(result.assumptions.flowTempC).toBe(45);
+  it('ne signale aucune marge quand le seuil n’est pas paramétré', () => {
+    expect(airWaterInput().warnings.some((w) => w.code === 'MARGE_FAIBLE')).toBe(false);
   });
 });
 

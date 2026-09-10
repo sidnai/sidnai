@@ -30,9 +30,10 @@ export default async function PageDimensionnement({ params }: { params: Promise<
   }
 
   const dernier = opportunite.sizings[0] ?? null;
-  const consigne =
-    (dernier?.assumptions as { indoorSetpointC?: number } | null)?.indoorSetpointC ??
-    settings.indoorSetpointDefaultC;
+  const hypotheses = (dernier?.assumptions ?? null) as
+    | { indoorSetpointC?: number; baseTempDeciC?: number | null; coefficientMilli?: number | null }
+    | null;
+  const consigne = hypotheses?.indoorSetpointC ?? settings.indoorSetpointDefaultC;
 
   // Aperçu en direct : le moteur est rejoué à l'affichage pour montrer l'état
   // courant (paramètres manquants compris) sans créer d'enregistrement.
@@ -78,7 +79,13 @@ export default async function PageDimensionnement({ params }: { params: Promise<
         />
       )}
 
-      <FormulaireDimensionnement action={action} consigne={consigne} systeme={opportunite.systemType} />
+      <FormulaireDimensionnement
+        action={action}
+        consigne={consigne}
+        systeme={opportunite.systemType}
+        baseTempC={hypotheses?.baseTempDeciC != null ? hypotheses.baseTempDeciC / 10 : null}
+        coefficientG={hypotheses?.coefficientMilli != null ? hypotheses.coefficientMilli / 1000 : null}
+      />
 
       {opportunite.systemType === 'AIR_EAU' ? (
         <ResultatAirEau

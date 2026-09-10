@@ -29,6 +29,12 @@ import {
   type InsulationLevel,
   type PowerSupply,
 } from './types';
+import {
+  alimentationCompatible,
+  choisirPointFonctionnement,
+  verifierDepartAuFroid,
+  type TypeEmetteur,
+} from './point-fonctionnement';
 
 export interface AirWaterSizingInput {
   department: string | null;
@@ -50,6 +56,18 @@ export interface AirWaterSizingInput {
   includesDomesticHotWater: boolean;
   /** Marge de sécurité appliquée à la puissance requise, en points de base. */
   safetyMarginBps: number;
+  /**
+   * Coefficient G saisi directement par le commercial ou le technicien,
+   * en W/(m³·K) × 1000. Prime sur le coefficient déduit du niveau d'isolation.
+   */
+  coefficientOverrideMilli?: number | null;
+  /**
+   * Couverture minimale attendue de la puissance disponible sur le besoin,
+   * en points de base (11000 = 110 %). En dessous, le résultat est signalé
+   * comme proche d'une limite nécessitant une expertise.
+   * null = seuil non paramétré, aucune alerte de marge.
+   */
+  coverageAlertBps?: number | null;
   climateTable: readonly ClimateBaseTemperatureSnapshot[];
   coefficients: readonly SizingCoefficientSnapshot[];
   /** Catalogue autorisé : groupes extérieurs Air/Eau actifs. */
@@ -58,8 +76,10 @@ export interface AirWaterSizingInput {
 
 export interface AirWaterCandidate {
   product: ProductSnapshot;
-  /** Puissance disponible aux conditions retenues, si documentée. */
+  /** Puissance disponible au point de comparaison retenu, si documentée. */
   availablePowerW: number | null;
+  /** COP au point retenu, × 100. */
+  cop: number | null;
   /** Origine de la puissance comparée : point de performance ou nominal. */
   powerBasis: 'PERFORMANCE_DOCUMENTEE' | 'PUISSANCE_NOMINALE' | 'INCONNUE';
   /** Couverture du besoin, en points de base (10 000 = 100 %). */
@@ -89,6 +109,9 @@ export interface AirWaterSizingResult {
     powerSupply: PowerSupply | null;
     includesDomesticHotWater: boolean;
     safetyMarginBps: number;
+    /** Point de performance constructeur retenu pour la comparaison. */
+    comparisonFlowTempC: number;
+    comparisonJustification: string;
   };
   heatLossW: number | null;
   requiredPowerW: number | null;
@@ -112,8 +135,29 @@ export function calculateAirWaterSizing(input: AirWaterSizingInput): AirWaterSiz
   );
   warnings.push(...baseTemp.warnings);
 
-  const coefficient = resolveCoefficient('AIR_EAU', input.insulationLevel, input.coefficients);
+  // Le coefficient G peut être saisi directement ; sinon il vient du niveau
+  // d'isolation paramétré par le référent technique.
+  const coefficientSaisi = input.coefficientOverrideMilli ?? null;
+  const coefficient =
+    coefficientSaisi !== null
+      ? {
+          coefficientMilli: coefficientSaisi,
+          source: null,
+          warnings: [
+            warning(
+              'COEFFICIENT_SAISI',
+              'ATTENTION',
+              `Coefficient G saisi manuellement (${(coefficientSaisi / 1000).toFixed(2).replace('.', ',')} W/(m³·K)). Il doit être justifié par le professionnel signataire de la note.`,
+            ),
+          ],
+        }
+      : resolveCoefficient('AIR_EAU', input.insulationLevel, input.coefficients);
   warnings.push(...coefficient.warnings);
+
+  // Point de comparaison constructeur : A-7/W35 ou A-7/W55.
+  const point = choisirPointFonctionnement(input.emitterType as TypeEmetteur | null, input.flowTempC);
+  warnings.push(...point.warnings);
+  warnings.push(...verifierDepartAuFroid(input.flowTempC, baseTemp.baseTempDeciC));
 
   if (input.heatedAreaM2 === null || input.heatedAreaM2 <= 0) {
     warnings.push(
@@ -142,12 +186,12 @@ export function calculateAirWaterSizing(input: AirWaterSizingInput): AirWaterSiz
       ),
     );
   }
-  if (input.flowTempC === null) {
+  if (input.flowTempC === null && !input.emitterType) {
     warnings.push(
       warning(
         'TEMPERATURE_DEPART_MANQUANTE',
-        'ATTENTION',
-        "La température de départ du réseau n'est pas renseignée : la puissance disponible de la machine ne peut pas être comparée aux conditions réelles.",
+        'BLOQUANT',
+        "Renseignez la température de départ nécessaire ou le type d'émetteurs : sans elle, le point de comparaison constructeur ne peut pas être choisi.",
       ),
     );
   }
@@ -184,7 +228,7 @@ export function calculateAirWaterSizing(input: AirWaterSizingInput): AirWaterSiz
         warning(
           'DELTA_T_INCOHERENT',
           'BLOQUANT',
-          `Écart de température incohérent : consigne ${input.indoorSetpointC} °C et température de base ${(baseTemp.baseTempDeciC / 10).toFixed(1)} °C.`,
+          `Écart de température incohérent : consigne ${input.indoorSetpointC} °C et température de base ${(baseTemp.baseTempDeciC / 10).toFixed(1).replace('.', ',')} °C.`,
         ),
       );
     } else {
@@ -197,7 +241,7 @@ export function calculateAirWaterSizing(input: AirWaterSizingInput): AirWaterSiz
   const eligible = input.catalog.filter(
     (product) =>
       product.family === AIR_WATER_FAMILY &&
-      (input.powerSupply === null || product.powerSupply === input.powerSupply),
+      (input.powerSupply === null || alimentationCompatible(input.powerSupply, product.powerSupply)),
   );
 
   if (eligible.length === 0 && input.powerSupply) {
@@ -211,11 +255,16 @@ export function calculateAirWaterSizing(input: AirWaterSizingInput): AirWaterSiz
   }
 
   const candidates: AirWaterCandidate[] = eligible
-    .map((product) => evaluateCandidate(product, requiredPowerW, baseTemp.baseTempDeciC, input.flowTempC))
+    .map((product) => evaluateCandidate(product, requiredPowerW, baseTemp.baseTempDeciC, point.flowTempC))
     .sort((a, b) => {
-      const pa = a.availablePowerW ?? a.product.heatingPowerW ?? Number.MAX_SAFE_INTEGER;
-      const pb = b.availablePowerW ?? b.product.heatingPowerW ?? Number.MAX_SAFE_INTEGER;
-      return pa - pb;
+      const pa = a.availablePowerW ?? Number.MAX_SAFE_INTEGER;
+      const pb = b.availablePowerW ?? Number.MAX_SAFE_INTEGER;
+      if (pa !== pb) return pa - pb;
+      // À puissance égale, on retient la machine dont l'alimentation
+      // correspond à celle du logement.
+      const aMatch = a.product.powerSupply === input.powerSupply ? 0 : 1;
+      const bMatch = b.product.powerSupply === input.powerSupply ? 0 : 1;
+      return aMatch - bMatch;
     });
 
   const suitable = candidates.filter((candidate) => candidate.suitable);
@@ -232,8 +281,8 @@ export function calculateAirWaterSizing(input: AirWaterSizingInput): AirWaterSiz
   }
 
   // La puissance disponible aux conditions réelles est la seule comparaison
-  // valable pour la note opposable (§9.3). Sans point de performance saisi,
-  // le moteur le dit explicitement au lieu de laisser croire à une conformité.
+  // valable (§4 : « Ne jamais sélectionner une PAC uniquement sur sa puissance
+  // nominale commerciale »). Sans point documenté, le moteur le dit.
   const usesNominalOnly =
     proposed !== null && proposed.powerBasis !== 'PERFORMANCE_DOCUMENTEE';
   if (usesNominalOnly) {
@@ -241,7 +290,24 @@ export function calculateAirWaterSizing(input: AirWaterSizingInput): AirWaterSiz
       warning(
         'PUISSANCE_DISPONIBLE_NON_DOCUMENTEE',
         'BLOQUANT',
-        `La puissance réellement disponible de la référence ${proposed.product.commercialRef} aux conditions retenues (Tbase / température de départ) n'est pas renseignée dans le catalogue. ${WARNING_VALIDATION_TECHNIQUE} — la comparaison porte uniquement sur la puissance nominale du modèle.`,
+        `La puissance disponible de ${proposed.product.commercialRef} au point A-7/W${point.flowTempC} n'est pas renseignée au catalogue. ${WARNING_VALIDATION_TECHNIQUE} — la comparaison ne peut pas porter sur la seule puissance nominale.`,
+      ),
+    );
+  }
+
+  // Résultat proche d'une limite : le seuil est paramétrable, jamais présumé.
+  if (
+    proposed !== null &&
+    !usesNominalOnly &&
+    input.coverageAlertBps != null &&
+    proposed.coverageRatioBps !== null &&
+    proposed.coverageRatioBps < input.coverageAlertBps
+  ) {
+    warnings.push(
+      warning(
+        'MARGE_FAIBLE',
+        'ATTENTION',
+        `La référence ${proposed.product.commercialRef} couvre le besoin à ${(proposed.coverageRatioBps / 100).toFixed(0)} %, en dessous de la couverture minimale attendue de ${(input.coverageAlertBps / 100).toFixed(0)} %. ${WARNING_VALIDATION_TECHNIQUE} — résultat proche d'une limite.`,
       ),
     );
   }
@@ -262,7 +328,7 @@ export function calculateAirWaterSizing(input: AirWaterSizingInput): AirWaterSiz
   return {
     status,
     method:
-      'Pré-dimensionnement commercial simplifié — déperditions = volume chauffé × coefficient d\'isolation × (consigne intérieure moins température extérieure de base). Estimation : la note opposable BAR-TH-171 doit être validée et signée par le professionnel habilité.',
+      "Déperditions = volume chauffé x coefficient G x (température intérieure souhaitée moins température extérieure de référence). La référence est ensuite retenue en comparant le besoin à la puissance DISPONIBLE du modèle Bosch au point de performance constructeur, jamais à sa puissance nominale. La note opposable BAR-TH-171 doit être validée et signée par le professionnel habilité.",
     assumptions: {
       heatedAreaM2: input.heatedAreaM2,
       ceilingHeightCm: input.ceilingHeightCm,
@@ -280,6 +346,8 @@ export function calculateAirWaterSizing(input: AirWaterSizingInput): AirWaterSiz
       powerSupply: input.powerSupply,
       includesDomesticHotWater: input.includesDomesticHotWater,
       safetyMarginBps: input.safetyMarginBps,
+      comparisonFlowTempC: point.flowTempC,
+      comparisonJustification: point.justification,
     },
     heatLossW,
     requiredPowerW,
@@ -289,27 +357,37 @@ export function calculateAirWaterSizing(input: AirWaterSizingInput): AirWaterSiz
   };
 }
 
+/**
+ * Compare une référence au besoin, au point de performance constructeur retenu.
+ * Aucune interpolation : soit le point existe au catalogue, soit le moteur le
+ * signale et refuse de conclure.
+ */
 function evaluateCandidate(
   product: ProductSnapshot,
   requiredPowerW: number | null,
   baseTempDeciC: number | null,
-  flowTempC: number | null,
+  comparisonFlowTempC: number,
 ): AirWaterCandidate {
   let availablePowerW: number | null = null;
+  let cop: number | null = null;
   let powerBasis: AirWaterCandidate['powerBasis'] = 'INCONNUE';
 
   const points = product.performancePoints ?? [];
-  if (baseTempDeciC !== null && flowTempC !== null && points.length > 0) {
-    const exact = points.find(
-      (point) => point.outdoorTempDeciC === baseTempDeciC && point.flowTempC === flowTempC,
-    );
-    if (exact) {
-      availablePowerW = exact.availablePowerW;
-      powerBasis = 'PERFORMANCE_DOCUMENTEE';
-    }
-  }
+  const exact = points.find(
+    (point) =>
+      (baseTempDeciC === null || point.outdoorTempDeciC === baseTempDeciC) &&
+      point.flowTempC === comparisonFlowTempC,
+  );
 
-  if (availablePowerW === null && product.heatingPowerW !== null) {
+  // À défaut du point exact à la Tbase du chantier, le point normalisé A-7
+  // reste la référence constructeur publiée pour cette température de départ.
+  const normalise = exact ?? points.find((point) => point.outdoorTempDeciC === -70 && point.flowTempC === comparisonFlowTempC);
+
+  if (normalise) {
+    availablePowerW = normalise.availablePowerW;
+    cop = normalise.cop ?? null;
+    powerBasis = 'PERFORMANCE_DOCUMENTEE';
+  } else if (product.heatingPowerW !== null) {
     availablePowerW = product.heatingPowerW;
     powerBasis = 'PUISSANCE_NOMINALE';
   }
@@ -322,12 +400,15 @@ function evaluateCandidate(
   const suitable =
     requiredPowerW !== null && availablePowerW !== null && availablePowerW >= requiredPowerW;
 
+  const conditions = `A-7/W${comparisonFlowTempC}`;
   const note =
     powerBasis === 'PERFORMANCE_DOCUMENTEE'
-      ? `Puissance disponible documentée : ${availablePowerW} W aux conditions retenues.`
+      ? `${(availablePowerW! / 1000).toFixed(2).replace('.', ',')} kW disponibles à ${conditions}${cop ? ` · COP ${(cop / 100).toFixed(2).replace('.', ',')}` : ''}${
+          exact ? '' : ' (point constructeur normalisé)'
+        }.`
       : powerBasis === 'PUISSANCE_NOMINALE'
-        ? `Comparaison sur la puissance nominale du modèle (${availablePowerW} W). Puissance disponible aux conditions retenues non documentée — VALIDATION TECHNIQUE REQUISE.`
+        ? `Aucune performance documentée à ${conditions} : comparaison impossible sur la seule puissance nominale (${availablePowerW} W). VALIDATION TECHNIQUE REQUISE.`
         : 'Aucune puissance connue pour cette référence.';
 
-  return { product, availablePowerW, powerBasis, coverageRatioBps, suitable, note };
+  return { product, availablePowerW, cop, powerBasis, coverageRatioBps, suitable, note };
 }

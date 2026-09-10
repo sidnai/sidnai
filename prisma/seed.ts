@@ -334,20 +334,56 @@ async function seedDiscount() {
 // 6. Catalogue produits Bosch — VÉRIFIÉ DOCUMENT
 // ---------------------------------------------------------------------------
 async function seedProducts() {
-  /** Compress 3800i AW — PAC air/eau monobloc R290, modèles 4 à 13 kW. */
-  const airWater: Array<{ model: string; nominalKw: number; supply: 'MONOPHASE' | 'TRIPHASE'; fans: string }> = [
-    { model: 'CS3800i AW 4 O-S', nominalKw: 4, supply: 'MONOPHASE', fans: 'Mono-ventilateur / 230 V' },
-    { model: 'CS3800i AW 6 O-S', nominalKw: 6, supply: 'MONOPHASE', fans: 'Mono-ventilateur / 230 V' },
-    { model: 'CS3800i AW 7 O-S', nominalKw: 7, supply: 'MONOPHASE', fans: 'Mono-ventilateur / 230 V' },
-    { model: 'CS3800i AW 10 O-S', nominalKw: 10, supply: 'MONOPHASE', fans: 'Double ventilateur / 230 V' },
-    { model: 'CS3800i AW 13 O-S', nominalKw: 13, supply: 'MONOPHASE', fans: 'Double ventilateur / 230 V' },
-    { model: 'CS3800i AW 10 O-T', nominalKw: 10, supply: 'TRIPHASE', fans: 'Double ventilateur / 400 V' },
-    { model: 'CS3800i AW 13 O-T', nominalKw: 13, supply: 'TRIPHASE', fans: 'Double ventilateur / 400 V' },
+  /**
+   * Compress 3800i AW — PAC air/eau monobloc R290.
+   *
+   * Les puissances et COP sont les valeurs CONSTRUCTEUR aux points A-7/W35 et
+   * A-7/W55. C'est sur elles que porte la sélection : jamais sur la puissance
+   * nominale du nom du modèle (cahier des charges §4).
+   */
+  const airWater: Array<{
+    model: string;
+    supply: 'MONOPHASE' | 'TRIPHASE';
+    voltage: string;
+    fans: string;
+    /** Puissance disponible à A-7/W35, en watts, et COP × 100. */
+    w35: { puissanceW: number; cop: number };
+    /** Puissance disponible à A-7/W55, en watts, et COP × 100. */
+    w55: { puissanceW: number; cop: number };
+    /** Efficacité saisonnière ηs, en pourcentage. */
+    etas35: number;
+    etas55: number;
+    /** Puissance sonore en dB(A) × 10. */
+    sonoreDeciDb: number;
+    dimensions: string;
+  }> = [
+    { model: 'CS3800i AW 4 O-S',  supply: 'MONOPHASE', voltage: '230 V', fans: 'Mono-ventilateur',
+      w35: { puissanceW: 3_950,  cop: 325 }, w55: { puissanceW: 4_140,  cop: 221 },
+      etas35: 196, etas55: 142, sonoreDeciDb: 477, dimensions: '804 × 1150 × 500 mm' },
+    { model: 'CS3800i AW 6 O-S',  supply: 'MONOPHASE', voltage: '230 V', fans: 'Mono-ventilateur',
+      w35: { puissanceW: 5_910,  cop: 312 }, w55: { puissanceW: 5_510,  cop: 221 },
+      etas35: 196, etas55: 143, sonoreDeciDb: 493, dimensions: '804 × 1150 × 500 mm' },
+    { model: 'CS3800i AW 7 O-S',  supply: 'MONOPHASE', voltage: '230 V', fans: 'Mono-ventilateur',
+      w35: { puissanceW: 6_960,  cop: 305 }, w55: { puissanceW: 6_910,  cop: 213 },
+      etas35: 195, etas55: 144, sonoreDeciDb: 499, dimensions: '804 × 1150 × 500 mm' },
+    { model: 'CS3800i AW 10 O-S', supply: 'MONOPHASE', voltage: '230 V', fans: 'Double ventilateur',
+      w35: { puissanceW: 10_340, cop: 320 }, w55: { puissanceW: 9_810,  cop: 220 },
+      etas35: 196, etas55: 153, sonoreDeciDb: 519, dimensions: '1304 × 1150 × 500 mm' },
+    { model: 'CS3800i AW 13 O-S', supply: 'MONOPHASE', voltage: '230 V', fans: 'Double ventilateur',
+      w35: { puissanceW: 12_500, cop: 300 }, w55: { puissanceW: 12_770, cop: 200 },
+      etas35: 207, etas55: 155, sonoreDeciDb: 530, dimensions: '1304 × 1150 × 500 mm' },
+    { model: 'CS3800i AW 10 O-T', supply: 'TRIPHASE',  voltage: '400 V', fans: 'Double ventilateur',
+      w35: { puissanceW: 10_320, cop: 320 }, w55: { puissanceW: 10_000, cop: 220 },
+      etas35: 197, etas55: 154, sonoreDeciDb: 519, dimensions: '1304 × 1150 × 500 mm' },
+    { model: 'CS3800i AW 13 O-T', supply: 'TRIPHASE',  voltage: '400 V', fans: 'Double ventilateur',
+      w35: { puissanceW: 12_810, cop: 300 }, w55: { puissanceW: 13_060, cop: 200 },
+      etas35: 199, etas55: 152, sonoreDeciDb: 530, dimensions: '1304 × 1150 × 500 mm' },
   ];
 
   for (const item of airWater) {
+    const articleCode = `BOSCH-${item.model.replace(/\s/g, '-')}`;
     await prisma.product.upsert({
-      where: { articleCode: `BOSCH-${item.model.replace(/\s/g, '-')}` },
+      where: { articleCode },
       update: {},
       create: {
         family: 'PAC_AIR_EAU_GROUPE_EXTERIEUR',
@@ -355,36 +391,76 @@ async function seedProducts() {
         range: 'Compress 3800i AW',
         model: item.model,
         commercialRef: item.model,
-        articleCode: `BOSCH-${item.model.replace(/\s/g, '-')}`,
-        // Puissance issue de la désignation constructeur (gamme 4 à 13 kW).
-        heatingPowerW: item.nominalKw * 1000,
+        articleCode,
+        // Puissance de référence affichée : celle du point A-7/W35.
+        heatingPowerW: item.w35.puissanceW,
         powerSupply: item.supply,
         refrigerant: 'R290',
         specifications: {
-          ventilation: item.fans,
+          ventilation: `${item.fans} / ${item.voltage}`,
+          alimentation: `${item.supply === 'TRIPHASE' ? 'Triphasée' : 'Monophasée'} ${item.voltage}`,
           fluideFrigorigene: 'R290',
           prpAnnonce: '0,02',
           temperatureDepartMax: '75 °C',
           temperatureDepartJusquaMoins10: '70 °C jusqu’à -10 °C extérieur',
           typeMachine: 'PAC air/eau monobloc',
+          puissanceA7W35: `${(item.w35.puissanceW / 1000).toFixed(2)} kW`,
+          copA7W35: (item.w35.cop / 100).toFixed(2),
+          puissanceA7W55: `${(item.w55.puissanceW / 1000).toFixed(2)} kW`,
+          copA7W55: (item.w55.cop / 100).toFixed(2),
+          etasChauffage35: `${item.etas35} %`,
+          etasChauffage55: `${item.etas55} %`,
+          puissanceSonore: `${(item.sonoreDeciDb / 10).toFixed(1)} dB(A)`,
+          dimensions: item.dimensions,
           connectivite: 'Interface UI 800, passerelle Wi-Fi K 40 RF, HomeCom Easy',
-          puissanceDisponibleAuxConditions: `${PARAM_REQUIS} — saisir les points de performance (Tbase / température de départ) depuis la documentation constructeur.`,
         },
         sourceDocument: SRC_BOSCH_AW,
         sourceVersion: 'mai 2026',
         active: true,
         notes:
-          "Puissance affichée = désignation nominale de la gamme. La sélection définitive doit comparer la puissance DISPONIBLE aux conditions de Tbase et de température de départ (§9.3).",
+          "Sélection effectuée sur la puissance DISPONIBLE aux points A-7/W35 et A-7/W55, jamais sur la puissance nominale du nom du modèle.",
+        // Points de performance : c'est la base de comparaison du moteur.
+        performancePoints: {
+          create: [
+            { outdoorTempDeciC: -70, flowTempC: 35, availablePowerW: item.w35.puissanceW, cop: item.w35.cop, sourceDocument: SRC_BOSCH_AW },
+            { outdoorTempDeciC: -70, flowTempC: 55, availablePowerW: item.w55.puissanceW, cop: item.w55.cop, sourceDocument: SRC_BOSCH_AW },
+          ],
+        },
       },
     });
   }
 
-  /** Modules intérieurs Air/Eau — désignations fournies, références exactes à compléter. */
-  const indoorAirWater = [
-    { model: 'AWEi', label: 'Module intérieur mural chauffage AWEi', note: "Référence commerciale exacte à compléter depuis la brochure Bosch. " + PARAM_REQUIS },
-    { model: 'AWMi', label: 'Colonne ECS AWMi (ballon inox env. 179/180 L)', note: 'Volume exact et référence commerciale à confirmer. ' + PARAM_REQUIS },
-    { model: 'AWMHi', label: 'Colonne ECS AWMHi (ballon inox env. 179/180 L)', note: 'Volume exact et référence commerciale à confirmer. ' + PARAM_REQUIS },
+  /** Unités intérieures Air/Eau — caractéristiques constructeur fournies. */
+  const indoorAirWater: Array<{
+    model: string;
+    label: string;
+    ecsLitres: number | null;
+    dimensions: string;
+    poids: string;
+  }> = [
+    {
+      model: 'AWMi',
+      label: 'Colonne intérieure avec ballon ECS intégré',
+      ecsLitres: 179,
+      dimensions: '1690 × 600 × 602 mm',
+      poids: '93 kg',
+    },
+    {
+      model: 'AWMHi',
+      label: 'Colonne intérieure avec ballon ECS intégré et appoint',
+      ecsLitres: 179,
+      dimensions: '1690 × 600 × 602 mm',
+      poids: '98 kg',
+    },
+    {
+      model: 'AWEi',
+      label: 'Module intérieur mural, sans stockage ECS intégré',
+      ecsLitres: null,
+      dimensions: '746 × 400 × 297 mm',
+      poids: '20,5 kg',
+    },
   ];
+
   for (const item of indoorAirWater) {
     await prisma.product.upsert({
       where: { articleCode: `BOSCH-${item.model}` },
@@ -396,11 +472,18 @@ async function seedProducts() {
         model: item.model,
         commercialRef: item.model,
         articleCode: `BOSCH-${item.model}`,
+        specifications: {
+          type: item.label,
+          ballonEcsIntegre: item.ecsLitres ? `${item.ecsLitres} litres` : 'aucun',
+          temperatureDepartMax: '75 °C',
+          alimentation: '230 V ou 400 V',
+          dimensions: item.dimensions,
+          poids: item.poids,
+        },
         sourceDocument: SRC_BOSCH_AW,
         sourceVersion: 'mai 2026',
-        // Inactif : une référence incomplète ne doit pas pouvoir arriver sur un devis.
-        active: false,
-        notes: item.note,
+        active: true,
+        notes: null,
       },
     });
   }
@@ -474,7 +557,7 @@ async function seedProducts() {
   console.log(
     `  Produits Bosch : ${airWater.length} Air/Eau + ${monoSplits.length} Climate 3000i + ${multiSplits.length} Climate 5000 M [VÉRIFIÉ DOCUMENT]`,
   );
-  console.log(`  Unités intérieures Air/Eau : ${indoorAirWater.length} (inactives — références à compléter)`);
+  console.log(`  Unités intérieures Air/Eau : ${indoorAirWater.length} [VÉRIFIÉ DOCUMENT]`);
 }
 
 // ---------------------------------------------------------------------------
@@ -571,6 +654,7 @@ async function seedSettings() {
     { key: 'CASH_PAYMENT_LIMIT_CENTS', label: 'Plafond de règlement en espèces (centimes)', category: 'PAIEMENT', type: 'INT', value: String(eur(1_000)), description: 'Règle métier : espèces uniquement pour un règlement inférieur à 1 000 €. À confirmer dans les CGV.', requiresValidation: true },
     { key: 'AIR_AIR_MARGIN_BPS', label: 'Marge de dimensionnement Air/Air (points de base)', category: 'DIMENSIONNEMENT', type: 'INT', value: '2000', description: 'Règle métier V1 : environ +20 % pour tenir compte de la baisse de performance au froid.' },
     { key: 'AIR_EAU_SAFETY_MARGIN_BPS', label: 'Marge de sécurité Air/Eau (points de base)', category: 'DIMENSIONNEMENT', type: 'INT', value: '0', description: `Aucune marge n’est définie par le cahier des charges. ${PARAM_REQUIS}.`, requiresValidation: true },
+    { key: 'SIZING_COVERAGE_ALERT_BPS', label: 'Couverture minimale attendue du besoin (points de base)', category: 'DIMENSIONNEMENT', type: 'STRING', value: '', description: `Ex. 11000 pour 110 %. En dessous, le dimensionnement signale un résultat proche d’une limite nécessitant une expertise. Aucun seuil n’est défini par le cahier des charges : ${PARAM_REQUIS}.`, requiresValidation: true },
     { key: 'INDOOR_SETPOINT_DEFAULT_C', label: 'Température intérieure de consigne proposée par défaut (°C)', category: 'DIMENSIONNEMENT', type: 'STRING', value: '', description: `Non définie par le cahier des charges. ${PARAM_REQUIS} — tant qu’elle est vide, le commercial la saisit à chaque dimensionnement.`, requiresValidation: true },
     { key: 'MAINTENANCE_FIRST_REMINDER_YEAR', label: 'Année de premier rappel d’entretien', category: 'APRES_VENTE', type: 'INT', value: '4', description: 'Règle métier : aucune visite programmée pendant les 3 premières années ; rappel à partir du début de la 4e année.' },
     { key: 'MAINTENANCE_REMINDER_RECURRING', label: 'Rappel d’entretien annuel récurrent', category: 'APRES_VENTE', type: 'BOOLEAN', value: 'true', description: 'Puis rappel annuel.' },

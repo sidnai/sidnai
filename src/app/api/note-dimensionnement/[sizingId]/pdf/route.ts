@@ -19,8 +19,20 @@ const LIBELLE_EMETTEURS: Record<string, string> = {
   AUCUN: 'aucun',
 };
 
+const LIBELLE_ISOLATION: Record<string, string> = {
+  TRES_BONNE: 'très bonne', BONNE: 'bonne', MOYENNE: 'moyenne',
+  FAIBLE: 'faible', TRES_FAIBLE: 'très faible', INCONNU: 'non déterminé',
+};
+
+const LIBELLE_CHAUFFAGE: Record<string, string> = {
+  CHAUDIERE_FIOUL: 'chaudière fioul', CHAUDIERE_GAZ: 'chaudière gaz',
+  CHAUDIERE_BOIS: 'chaudière bois', ELECTRIQUE: 'électrique',
+  POMPE_A_CHALEUR: 'pompe à chaleur', AUTRE: 'autre', AUCUN: 'aucun',
+};
+
 interface Hypotheses {
   heatedAreaM2?: number | null;
+  ceilingHeightCm?: number | null;
   volumeM3?: number | null;
   coefficientMilli?: number | null;
   coefficientValidated?: boolean;
@@ -33,6 +45,8 @@ interface Hypotheses {
   emitterType?: string | null;
   powerSupply?: string | null;
   safetyMarginBps?: number;
+  comparisonFlowTempC?: number;
+  comparisonJustification?: string;
 }
 
 export async function GET(_request: Request, { params }: { params: Promise<{ sizingId: string }> }) {
@@ -64,8 +78,14 @@ export async function GET(_request: Request, { params }: { params: Promise<{ siz
     : null;
 
   const produit = retenu?.proposedProductId
-    ? await prisma.product.findUnique({ where: { id: retenu.proposedProductId } })
+    ? await prisma.product.findUnique({
+        where: { id: retenu.proposedProductId },
+        include: { performancePoints: true },
+      })
     : null;
+
+  const pointW35 = produit?.performancePoints.find((p) => p.flowTempC === 35) ?? null;
+  const pointW55 = produit?.performancePoints.find((p) => p.flowTempC === 55) ?? null;
 
   const valideur = sizing.validatedById
     ? await prisma.user.findUnique({ where: { id: sizing.validatedById } })
@@ -95,7 +115,19 @@ export async function GET(_request: Request, { params }: { params: Promise<{ siz
       ville: opportunite.property.city,
     },
     surfaceChauffeeM2: h.heatedAreaM2 ?? null,
+    hauteurM: h.ceilingHeightCm ? h.ceilingHeightCm / 100 : null,
+    typeLogement: opportunite.property.propertyType === 'MAISON' ? 'maison'
+      : opportunite.property.propertyType === 'APPARTEMENT' ? 'appartement' : null,
+    anneeConstruction: opportunite.property.constructionYear,
+    isolation: opportunite.property.insulationLevel
+      ? (LIBELLE_ISOLATION[opportunite.property.insulationLevel] ?? null) : null,
+    chauffageExistant: opportunite.property.existingHeating
+      ? (LIBELLE_CHAUFFAGE[opportunite.property.existingHeating] ?? null) : null,
     emetteurs: h.emitterType ? (LIBELLE_EMETTEURS[h.emitterType] ?? h.emitterType) : null,
+    alimentation: h.powerSupply === 'TRIPHASE' ? 'triphasée 400 V'
+      : h.powerSupply === 'MONOPHASE' ? 'monophasée 230 V' : null,
+    pointComparaisonC: h.comparisonFlowTempC ?? null,
+    pointJustification: h.comparisonJustification ?? null,
     consigneC: h.indoorSetpointC ?? null,
     baseTempC: h.baseTempDeciC != null ? h.baseTempDeciC / 10 : null,
     baseTempSource: h.baseTempSource ?? null,
@@ -117,22 +149,26 @@ export async function GET(_request: Request, { params }: { params: Promise<{ siz
           reference: produit.commercialRef,
           alimentation:
             produit.powerSupply === 'TRIPHASE'
-              ? 'Triphasé 400 V'
+              ? 'triphasée 400 V'
               : produit.powerSupply === 'MONOPHASE'
-                ? 'Monophasé 230 V'
+                ? 'monophasée 230 V'
                 : null,
-          puissanceNominaleW: produit.heatingPowerW,
-          puissanceDisponibleW: retenu?.availablePowerW ?? null,
-          baseComparaison:
-            retenu?.availablePowerW != null
-              ? 'Puissance disponible documentée aux conditions retenues'
-              : 'Puissance nominale du modèle — VALIDATION TECHNIQUE REQUISE',
+          puissanceW35: pointW35?.availablePowerW ?? null,
+          copW35: pointW35?.cop ?? null,
+          puissanceW55: pointW55?.availablePowerW ?? null,
+          copW55: pointW55?.cop ?? null,
+          fluide: produit.refrigerant,
+          departMaxC: 75,
+          couvertureBps: retenu?.coverageRatioBps ?? null,
         }
       : null,
-    // L'Etas dépend de l'application (35 °C ou 55 °C) et de la documentation
-    // constructeur : aucune valeur n'est inventée ici.
-    etasMention:
-      "Etas appropriée (35 °C ou 55 °C selon application) : PARAMÉTRAGE / VALIDATION REQUIS — à renseigner depuis la documentation constructeur.",
+    etasMention: (() => {
+      const specs = (produit?.specifications ?? {}) as Record<string, string>;
+      const etas = h.comparisonFlowTempC === 35 ? specs.etasChauffage35 : specs.etasChauffage55;
+      return etas
+        ? `Efficacité saisonnière Etas à ${h.comparisonFlowTempC ?? 55} °C : ${etas} (source constructeur).`
+        : "Efficacité saisonnière Etas : PARAMÉTRAGE / VALIDATION REQUIS — à renseigner au catalogue.";
+    })(),
     statut: sizing.status,
     alertes: alertes.filter((a) => a.level !== 'INFO').map((a) => a.message),
     valideur: valideur

@@ -18,7 +18,10 @@ import type { OpportuniteComplete } from './opportunites';
 
 export interface ParametresDimensionnement {
   indoorSetpointC: number | null;
+  /** Température extérieure de référence imposée, en °C × 10. */
   baseTempOverrideDeciC?: number | null;
+  /** Coefficient G saisi directement, en W/(m³·K) × 1000. */
+  coefficientOverrideMilli?: number | null;
 }
 
 export async function calculerAirEau(
@@ -45,6 +48,8 @@ export async function calculerAirEau(
     powerSupply: opportunite.property.electrical?.powerSupply ?? null,
     includesDomesticHotWater: opportunite.property.domesticHotWater !== 'AUCUN',
     safetyMarginBps: settings.airWaterSafetyMarginBps,
+    coefficientOverrideMilli: parametres.coefficientOverrideMilli ?? null,
+    coverageAlertBps: settings.sizingCoverageAlertBps,
     climateTable,
     coefficients,
     catalog,
