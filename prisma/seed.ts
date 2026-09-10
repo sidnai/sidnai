@@ -584,7 +584,7 @@ async function seedSettings() {
     { key: 'COMPANY_EMAIL', label: 'E-mail', category: 'ENTREPRISE', type: 'STRING', value: '', description: PARAM_REQUIS, requiresValidation: true },
     { key: 'COMPANY_RGE_LABEL', label: 'Qualification RGE', category: 'ENTREPRISE', type: 'STRING', value: '', description: `${PARAM_REQUIS} — aucune qualification RGE n’est pré-remplie par le CRM.`, requiresValidation: true },
     { key: 'COMPANY_INSURANCE', label: 'Assurance décennale', category: 'ENTREPRISE', type: 'STRING', value: '', description: PARAM_REQUIS, requiresValidation: true },
-    { key: 'COMPANY_LOGO_PATH', label: 'Logo (chemin public)', category: 'ENTREPRISE', type: 'STRING', value: '', description: 'Charte graphique à planifier.' },
+    { key: 'COMPANY_LOGO_PATH', label: 'Logo utilisé sur les documents PDF', category: 'ENTREPRISE', type: 'STRING', value: 'public/logo-devis.png', description: 'Chemin du fichier, relatif à la racine de l’application. Laisser vide pour n’afficher que la raison sociale.' },
     { key: 'VAT_RATE_BPS', label: 'Taux de TVA applicable (points de base)', category: 'DEVIS', type: 'STRING', value: '', description: `${PARAM_REQUIS} — TVA selon chantier, à faire valider (point BLOQUANT du cahier des charges §20).`, requiresValidation: true },
     { key: 'ENFORCE_OWNER_SCOPE', label: 'Un commercial ne voit que ses propres dossiers', category: 'SECURITE', type: 'BOOLEAN', value: 'true', description: 'Cloisonnement des dossiers par commercial.' },
   ];

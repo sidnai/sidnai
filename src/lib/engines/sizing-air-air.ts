@@ -4,7 +4,7 @@
  * Règle métier V1 (source : guide Mon Kit Solaire communiqué par le donneur
  * d'ordre — RÈGLE MÉTIER de pré-dimensionnement, PAS une norme) :
  *   Volume        = surface de la pièce × hauteur sous plafond
- *   Déperditions  = volume × coefficient d'isolation × ΔT
+ *   Déperditions  = volume x coefficient d'isolation x écart de température
  *   Marge         ≈ +20 % pour tenir compte de la baisse de performance au froid
  *
  * Catalogue autorisé STRICTEMENT limité à :
@@ -346,7 +346,7 @@ export function calculateAirAirSizing(input: AirAirSizingInput): AirAirSizingRes
   return {
     status,
     method:
-      "Pré-dimensionnement pièce par pièce (règle métier V1) : volume × coefficient d'isolation × ΔT, majoré de la marge paramétrée pour tenir compte de la baisse de performance au froid. Estimation commerciale, pas une note normative.",
+      "Pré-dimensionnement pièce par pièce (règle métier V1) : volume x coefficient d'isolation x écart de température, majoré de la marge paramétrée pour tenir compte de la baisse de performance au froid. Estimation commerciale, pas une note normative.",
     assumptions: {
       indoorSetpointC: input.indoorSetpointC,
       baseTempDeciC: baseTemp.baseTempDeciC,

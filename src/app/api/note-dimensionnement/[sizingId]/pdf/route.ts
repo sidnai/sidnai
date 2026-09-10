@@ -7,6 +7,17 @@ import { opportunityScope } from '@/lib/auth/rbac';
 import { getCrmSettings } from '@/lib/server/settings';
 import { NoteDimensionnementPdf, type DonneesNotePdf } from '@/lib/pdf/note-dimensionnement';
 import { audit } from '@/lib/server/audit';
+import { chargerLogo } from '@/lib/pdf/logo';
+import { assainirPourPdf } from '@/lib/pdf/texte';
+
+const LIBELLE_EMETTEURS: Record<string, string> = {
+  RADIATEURS_HAUTE_TEMPERATURE: 'radiateurs haute température',
+  RADIATEURS_BASSE_TEMPERATURE: 'radiateurs basse température',
+  PLANCHER_CHAUFFANT: 'plancher chauffant',
+  VENTILO_CONVECTEURS: 'ventilo-convecteurs',
+  MIXTE: 'émetteurs mixtes',
+  AUCUN: 'aucun',
+};
 
 interface Hypotheses {
   heatedAreaM2?: number | null;
@@ -45,7 +56,12 @@ export async function GET(_request: Request, { params }: { params: Promise<{ siz
 
   const opportunite = sizing.opportunity;
   const h = (sizing.assumptions ?? {}) as Hypotheses;
-  const retenu = sizing.results.find((r) => r.status === 'CONFORME') ?? sizing.results[0] ?? null;
+  // Aucune référence n'est portée sur la note tant que le moteur n'en a pas
+  // validé une : la note ne doit jamais présenter une machine que le calcul
+  // n'a pas permis de retenir.
+  const retenu = sizing.status === 'CONFORME'
+    ? (sizing.results.find((r) => r.status === 'CONFORME') ?? null)
+    : null;
 
   const produit = retenu?.proposedProductId
     ? await prisma.product.findUnique({ where: { id: retenu.proposedProductId } })
@@ -60,6 +76,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ siz
   const donnees: DonneesNotePdf = {
     reference: opportunite.reference,
     editeeLe: sizing.computedAt.toISOString(),
+    logo: await chargerLogo(settings.company.logoPath),
     entreprise: {
       name: settings.company.name,
       address: settings.company.address,
@@ -78,7 +95,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ siz
       ville: opportunite.property.city,
     },
     surfaceChauffeeM2: h.heatedAreaM2 ?? null,
-    emetteurs: h.emitterType?.replace(/_/g, ' ').toLowerCase() ?? null,
+    emetteurs: h.emitterType ? (LIBELLE_EMETTEURS[h.emitterType] ?? h.emitterType) : null,
     consigneC: h.indoorSetpointC ?? null,
     baseTempC: h.baseTempDeciC != null ? h.baseTempDeciC / 10 : null,
     baseTempSource: h.baseTempSource ?? null,
@@ -127,7 +144,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ siz
       : null,
   };
 
-  const element = createElement(NoteDimensionnementPdf, { d: donnees }) as React.ReactElement<DocumentProps>;
+  const element = createElement(NoteDimensionnementPdf, { d: assainirPourPdf(donnees) }) as React.ReactElement<DocumentProps>;
   const buffer = Buffer.from(await renderToBuffer(element));
 
   await audit({ userId: user.id, action: 'EXPORT_NOTE_DIMENSIONNEMENT', entity: 'SizingCalculation', entityId: sizingId });

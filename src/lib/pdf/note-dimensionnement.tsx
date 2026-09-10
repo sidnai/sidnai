@@ -7,12 +7,14 @@
  * professionnel habilité. Le CRM n'est jamais le signataire technique.
  */
 
-import { Document, Page, Text, View } from '@react-pdf/renderer';
+import { Document, Image, Page, Text, View } from '@react-pdf/renderer';
 import { COULEURS, dateFr, styles } from './theme';
 
 export interface DonneesNotePdf {
   reference: string;
   editeeLe: string;
+  /** Logo de l'entreprise, ou null si non configuré. */
+  logo: Buffer | null;
   entreprise: {
     name: string | null;
     address: string | null;
@@ -72,6 +74,7 @@ export function NoteDimensionnementPdf({ d }: { d: DonneesNotePdf }) {
       <Page size="A4" style={styles.page}>
         <View style={[styles.ligne, { marginBottom: 14 }]}>
           <View>
+            {d.logo && <Image src={d.logo} style={{ width: 130, height: 38, objectFit: 'contain', marginBottom: 6 }} />}
             <Text style={styles.h1}>NOTE DE DIMENSIONNEMENT</Text>
             <Text style={styles.petit}>Pompe à chaleur air/eau — dossier {d.reference}</Text>
           </View>
@@ -131,7 +134,7 @@ export function NoteDimensionnementPdf({ d }: { d: DonneesNotePdf }) {
             label="Source de la Tbase"
             valeur={`${d.baseTempSource ?? 'non renseignée'}${d.baseTempValidee ? ' (validée)' : ' — NON VALIDÉE'}`}
           />
-          <Ligne label="Écart de température ΔT" valeur={ou(d.deltaTK, ' K')} />
+          <Ligne label="Écart de température retenu" valeur={ou(d.deltaTK, ' K')} />
           <Ligne
             label="Coefficient de déperdition"
             valeur={

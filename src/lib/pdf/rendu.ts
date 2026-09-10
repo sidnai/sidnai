@@ -12,6 +12,8 @@ import { createHash } from 'node:crypto';
 import { renderToBuffer, type DocumentProps } from '@react-pdf/renderer';
 import type { Prisma, QuoteVersion, QuoteLine } from '@prisma/client';
 import { DevisPdf, type DonneesDevisPdf } from './devis';
+import { chargerLogo } from './logo';
+import { assainirPourPdf } from './texte';
 import { PROFILE_META } from '@/lib/engines/aids';
 
 interface SnapshotDevis {
@@ -47,7 +49,10 @@ export interface ContexteDevisPdf {
   chantier: { addressLine1: string; postalCode: string; city: string; pdl: string | null };
 }
 
-export function construireDonneesDevis(contexte: ContexteDevisPdf): DonneesDevisPdf {
+export function construireDonneesDevis(
+  contexte: ContexteDevisPdf,
+  logo: Buffer | null = null,
+): DonneesDevisPdf {
   const snapshot = (contexte.version.snapshot ?? {}) as SnapshotDevis;
   const textes = snapshot.textes ?? {};
   const systeme = contexte.version.systemType;
@@ -68,6 +73,7 @@ export function construireDonneesDevis(contexte: ContexteDevisPdf): DonneesDevis
     emisLe: contexte.version.issuedAt.toISOString(),
     expireLe: contexte.version.expiresAt.toISOString(),
     remiseExpireLe: contexte.version.discountExpiresAt?.toISOString() ?? null,
+    logo,
     entreprise: snapshot.entreprise ?? {
       name: null,
       address: null,
@@ -150,7 +156,11 @@ export function construireDonneesDevis(contexte: ContexteDevisPdf): DonneesDevis
 }
 
 export async function rendreDevisPdf(contexte: ContexteDevisPdf): Promise<{ buffer: Buffer; hash: string }> {
-  const donnees = construireDonneesDevis(contexte);
+  const snapshot = (contexte.version.snapshot ?? {}) as { entreprise?: { logoPath?: string | null } };
+  const logo = await chargerLogo(snapshot.entreprise?.logoPath ?? null);
+  // Toute chaîne est assainie avant le rendu : un caractère non géré par la
+  // police fausserait la mise en page.
+  const donnees = assainirPourPdf(construireDonneesDevis(contexte, logo));
   // Le typage de renderToBuffer attend un <Document> ; DevisPdf en renvoie un.
   const element = createElement(DevisPdf, { d: donnees }) as React.ReactElement<DocumentProps>;
   const buffer = Buffer.from(await renderToBuffer(element));

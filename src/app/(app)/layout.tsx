@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import Image from 'next/image';
 import { requireUser } from '@/lib/auth/session';
 import { ROLE_LABELS, can } from '@/lib/auth/rbac';
 import { seDeconnecter } from '@/app/connexion/actions';
@@ -12,11 +13,24 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <div className="min-h-dvh">
       <header className="sans-impression sticky top-0 z-40 border-b border-encre-100 bg-white zone-sure-haut">
         <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-2.5">
-          <Link href="/" className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-flamme-600 text-sm font-black text-white">
-              RC
-            </span>
-            <span className="hidden text-sm font-bold text-encre-900 sm:block">Rapide Chauffage</span>
+          <Link href="/" aria-label="Rapide Chauffage — accueil" className="flex shrink-0 items-center">
+            {/* Logo complet dès que la place le permet, icône seule sur petit écran. */}
+            <Image
+              src="/logo-rapide-chauffage.png"
+              alt="Rapide Chauffage"
+              width={1303}
+              height={384}
+              priority
+              className="hidden h-8 w-auto sm:block"
+            />
+            <Image
+              src="/icone-rapide-chauffage.png"
+              alt="Rapide Chauffage"
+              width={512}
+              height={512}
+              priority
+              className="h-9 w-9 sm:hidden"
+            />
           </Link>
 
           <nav className="ml-auto flex items-center gap-1">

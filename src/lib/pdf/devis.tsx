@@ -9,9 +9,8 @@
  * plus visible de la page.
  */
 
-import { Document, Page, Text, View } from '@react-pdf/renderer';
-import { COULEURS, dateFr, styles } from './theme';
-import { formatCents, formatCentsCompact } from '@/lib/money';
+import { Document, Image, Page, Text, View } from '@react-pdf/renderer';
+import { COULEURS, dateFr, euro, euroCourt, styles } from './theme';
 import { AIDS_DISCLAIMER } from '@/lib/engines/aids';
 
 export interface DonneesDevisPdf {
@@ -29,6 +28,8 @@ export interface DonneesDevisPdf {
     rgeLabel: string | null;
     insurance: string | null;
   };
+  /** Logo de l'entreprise, chargé depuis le disque au moment du rendu. */
+  logo: Buffer | null;
   client: {
     civilite: string;
     nom: string;
@@ -126,7 +127,7 @@ function LigneFinanciere({
       </Text>
       <Text style={{ fontSize: fort ? 12 : 10, fontFamily: 'Helvetica-Bold', color: couleur ?? COULEURS.encre }}>
         {negatif ? '- ' : ''}
-        {formatCentsCompact(montant)}
+        {euroCourt(montant)}
       </Text>
     </View>
   );
@@ -144,21 +145,25 @@ export function DevisPdf({ d }: { d: DonneesDevisPdf }) {
     >
       {/* ================== PAGE 1 — IMPACT COMMERCIAL ================== */}
       <Page size="A4" style={styles.page}>
-        <View style={[styles.ligne, { marginBottom: 16 }]}>
+        <View style={[styles.ligne, { marginBottom: 16, alignItems: 'flex-start' }]}>
           <View>
-            <View
-              style={{
-                backgroundColor: COULEURS.flamme,
-                borderRadius: 6,
-                paddingHorizontal: 10,
-                paddingVertical: 6,
-                alignSelf: 'flex-start',
-              }}
-            >
-              <Text style={{ color: COULEURS.blanc, fontSize: 14, fontFamily: 'Helvetica-Bold' }}>
-                {d.entreprise.name ?? 'RAPIDE CHAUFFAGE'}
-              </Text>
-            </View>
+            {d.logo ? (
+              <Image src={d.logo} style={{ width: 150, height: 44, objectFit: 'contain' }} />
+            ) : (
+              <View
+                style={{
+                  backgroundColor: COULEURS.flamme,
+                  borderRadius: 6,
+                  paddingHorizontal: 10,
+                  paddingVertical: 6,
+                  alignSelf: 'flex-start',
+                }}
+              >
+                <Text style={{ color: COULEURS.blanc, fontSize: 14, fontFamily: 'Helvetica-Bold' }}>
+                  {d.entreprise.name ?? 'RAPIDE CHAUFFAGE'}
+                </Text>
+              </View>
+            )}
             {d.entreprise.address && <Text style={[styles.petit, { marginTop: 4 }]}>{d.entreprise.address}</Text>}
             {(d.entreprise.phone || d.entreprise.email) && (
               <Text style={styles.petit}>
@@ -167,8 +172,8 @@ export function DevisPdf({ d }: { d: DonneesDevisPdf }) {
             )}
           </View>
           <View style={{ alignItems: 'flex-end' }}>
-            <Text style={styles.h1}>DEVIS</Text>
-            <Text style={[styles.gras, { fontSize: 11 }]}>{d.numero}</Text>
+            <Text style={[styles.h1, { lineHeight: 1.2 }]}>DEVIS</Text>
+            <Text style={[styles.gras, { fontSize: 11, lineHeight: 1.3 }]}>{d.numero}</Text>
             <Text style={styles.petit}>Version {d.versionNumber}</Text>
             <Text style={styles.petit}>Émis le {dateFr(d.emisLe)}</Text>
             <Text style={[styles.petit, { fontFamily: 'Helvetica-Bold', color: COULEURS.flamme }]}>
@@ -321,11 +326,19 @@ export function DevisPdf({ d }: { d: DonneesDevisPdf }) {
           <Text style={{ color: COULEURS.blanc, fontSize: 8.5, fontFamily: 'Helvetica-Bold', letterSpacing: 1.5 }}>
             RESTE À CHARGE
           </Text>
-          <Text style={{ color: COULEURS.blanc, fontSize: 34, fontFamily: 'Helvetica-Bold', marginTop: 2 }}>
-            {formatCentsCompact(d.financier.remainingCostCents)} TTC
+          <Text
+            style={{
+              color: COULEURS.blanc,
+              fontSize: 34,
+              fontFamily: 'Helvetica-Bold',
+              lineHeight: 1.2,
+              marginTop: 4,
+            }}
+          >
+            {`${euroCourt(d.financier.remainingCostCents)}  TTC`}
           </Text>
-          <Text style={{ color: COULEURS.blanc, fontSize: 8, marginTop: 2 }}>
-            après déduction de {formatCents(aidesTotal)} d'aides estimées
+          <Text style={{ color: COULEURS.blanc, fontSize: 8, lineHeight: 1.4, marginTop: 4 }}>
+            après déduction de {euro(aidesTotal)} d'aides estimées
           </Text>
         </View>
 
@@ -389,7 +402,7 @@ export function DevisPdf({ d }: { d: DonneesDevisPdf }) {
               <Text style={{ flex: 2, fontSize: 8, color: COULEURS.gris }}>{ligne.reference ?? '—'}</Text>
               <Text style={{ width: 30, fontSize: 8.5, textAlign: 'center' }}>{ligne.quantity}</Text>
               <Text style={{ width: 70, fontSize: 8.5, textAlign: 'right', fontFamily: 'Helvetica-Bold' }}>
-                {ligne.includedInBase ? 'Inclus' : formatCents(ligne.totalCents)}
+                {ligne.includedInBase ? 'Inclus' : euro(ligne.totalCents)}
               </Text>
             </View>
           ))}
@@ -456,16 +469,16 @@ export function DevisPdf({ d }: { d: DonneesDevisPdf }) {
           )}
           <View style={styles.ligne}>
             <Text>MaPrimeRénov' estimée</Text>
-            <Text style={styles.gras}>{formatCents(d.financier.mprAmountCents)}</Text>
+            <Text style={styles.gras}>{euro(d.financier.mprAmountCents)}</Text>
           </View>
           <View style={styles.ligne}>
             <Text>Prime CEE estimée</Text>
-            <Text style={styles.gras}>{formatCents(d.financier.ceeAmountCents)}</Text>
+            <Text style={styles.gras}>{euro(d.financier.ceeAmountCents)}</Text>
           </View>
           <View style={styles.separateur} />
           <View style={styles.ligne}>
             <Text style={styles.gras}>Total des aides estimées</Text>
-            <Text style={styles.gras}>{formatCents(aidesTotal)}</Text>
+            <Text style={styles.gras}>{euro(aidesTotal)}</Text>
           </View>
           <Text style={[styles.petit, { marginTop: 6 }]}>{d.textes.mentionAides ?? AIDS_DISCLAIMER}</Text>
         </View>
@@ -478,7 +491,7 @@ export function DevisPdf({ d }: { d: DonneesDevisPdf }) {
           </Text>
           <Text style={[styles.petit, { marginTop: 2 }]}>
             Modes acceptés : virement bancaire, chèque, espèces uniquement pour un règlement inférieur à{' '}
-            {formatCentsCompact(d.paiement.plafondEspecesCents)}.
+            {euroCourt(d.paiement.plafondEspecesCents)}.
           </Text>
           {d.paiement.note && <Text style={[styles.petit, { marginTop: 2 }]}>{d.paiement.note}</Text>}
         </View>

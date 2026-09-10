@@ -100,6 +100,19 @@ boutons Oui/Non, aucune ressaisie d'une donnée déjà connue.
 
 ---
 
+## Identité visuelle
+
+Les couleurs de l'application et des documents sont celles du logo :
+rouge `#E73E1E`, bleu `#525AA1`. Le logo apparaît sur l'écran de connexion,
+dans l'en-tête (icône seule sur mobile), sur le devis, la note de
+dimensionnement et le rapport de visite, ainsi qu'en favicon et en icône
+d'écran d'accueil iOS.
+
+Pour changer le logo des PDF : remplacer `public/logo-devis.png`, ou pointer
+le paramètre `COMPANY_LOGO_PATH` vers un autre fichier depuis l'administration.
+
+---
+
 ## Documentation
 
 | Document | Contenu |

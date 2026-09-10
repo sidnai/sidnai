@@ -102,6 +102,43 @@ docs/
 
 ---
 
+## Identité visuelle
+
+Les couleurs de l'interface et des documents sont dérivées du logo fourni :
+
+| Rôle | Valeur | Usage |
+|---|---|---|
+| Rouge de marque | `#E73E1E` | Appels à l'action, bloc « reste à charge » |
+| Bleu de marque | `#525AA1` | Accents, couleur de thème PWA |
+| Encre | `#131634` → `#F3F4FA` | Neutres, teintés du bleu de marque pour rester cohérents |
+
+Les fichiers sont dérivés une seule fois du logo source, puis versionnés :
+
+| Fichier | Usage |
+|---|---|
+| `public/logo-rapide-chauffage.png` | Logo horizontal détouré — en-tête (à partir de 640 px) et écran de connexion |
+| `public/icone-rapide-chauffage.png` | Icône seule détourée — en-tête sur mobile |
+| `public/logo-devis.png` | Version sur fond blanc, embarquée dans les trois PDF |
+| `public/icone-192.png`, `public/icone-512.png` | Icônes PWA « maskable », marge de 20 % pour survivre au rognage |
+| `src/app/icon.png`, `src/app/apple-icon.png` | Favicon et icône d'écran d'accueil iOS (fond blanc, iOS ne gère pas la transparence) |
+
+Le chemin du logo des PDF est le paramètre `COMPANY_LOGO_PATH` : le remplacer
+suffit à changer l'en-tête des documents, sans développement.
+
+### Contrainte typographique des PDF
+
+Les polices standard du PDF utilisent l'encodage WinAnsi. Un caractère absent
+de cet encodage n'est pas seulement invisible : il fausse la mesure de la
+ligne et fait se chevaucher les textes. C'est notamment le cas de l'espace
+fine insécable que produit le formatage monétaire français, du signe moins
+mathématique et de la lettre Δ.
+
+`src/lib/pdf/texte.ts` assainit donc **toutes** les chaînes juste avant le
+rendu — y compris les commentaires libres saisis par le commercial, qui
+peuvent contenir n'importe quel caractère.
+
+---
+
 ## Modèle de données
 
 Entités principales et relations :

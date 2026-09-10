@@ -262,7 +262,7 @@ export function calculateAirWaterSizing(input: AirWaterSizingInput): AirWaterSiz
   return {
     status,
     method:
-      'Pré-dimensionnement commercial simplifié — déperditions = volume chauffé × coefficient d\'isolation × (consigne intérieure − température extérieure de base). Estimation : la note opposable BAR-TH-171 doit être validée et signée par le professionnel habilité.',
+      'Pré-dimensionnement commercial simplifié — déperditions = volume chauffé × coefficient d\'isolation × (consigne intérieure moins température extérieure de base). Estimation : la note opposable BAR-TH-171 doit être validée et signée par le professionnel habilité.',
     assumptions: {
       heatedAreaM2: input.heatedAreaM2,
       ceilingHeightCm: input.ceilingHeightCm,

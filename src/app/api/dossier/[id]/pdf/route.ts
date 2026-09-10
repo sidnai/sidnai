@@ -7,6 +7,8 @@ import { getCrmSettings } from '@/lib/server/settings';
 import { RapportVisitePdf, type DonneesRapportPdf } from '@/lib/pdf/rapport-visite';
 import { PROFILE_META } from '@/lib/engines/aids';
 import { audit } from '@/lib/server/audit';
+import { chargerLogo } from '@/lib/pdf/logo';
+import { assainirPourPdf } from '@/lib/pdf/texte';
 
 const LIBELLE_PHOTO: Record<string, string> = {
   COMPTEUR_LINKY: 'Compteur Linky',
@@ -30,6 +32,41 @@ const LIBELLE_DOC: Record<string, string> = {
   FACTURE_ENERGIE: "Facture d'énergie",
   DOCUMENT_AIDES: 'Documents aides',
   AUTRE: 'Autre',
+};
+
+const LIBELLE_EMETTEURS: Record<string, string> = {
+  RADIATEURS_HAUTE_TEMPERATURE: 'radiateurs haute température',
+  RADIATEURS_BASSE_TEMPERATURE: 'radiateurs basse température',
+  PLANCHER_CHAUFFANT: 'plancher chauffant',
+  VENTILO_CONVECTEURS: 'ventilo-convecteurs',
+  MIXTE: 'émetteurs mixtes',
+  AUCUN: 'aucun',
+};
+
+const LIBELLE_CHAUFFAGE: Record<string, string> = {
+  CHAUDIERE_FIOUL: 'chaudière fioul',
+  CHAUDIERE_GAZ: 'chaudière gaz',
+  CHAUDIERE_BOIS: 'chaudière bois',
+  ELECTRIQUE: 'électrique',
+  POMPE_A_CHALEUR: 'pompe à chaleur',
+  AUTRE: 'autre',
+  AUCUN: 'aucun',
+};
+
+const LIBELLE_ECS: Record<string, string> = {
+  BALLON_ELECTRIQUE: 'ballon électrique',
+  PRODUCTION_CHAUDIERE: 'production par la chaudière',
+  BALLON_THERMODYNAMIQUE: 'ballon thermodynamique',
+  AUTRE: 'autre',
+  AUCUN: 'aucune',
+};
+
+const LIBELLE_SUPPORT: Record<string, string> = {
+  DALLE_EXISTANTE: 'dalle existante',
+  DALLE_A_CREER: 'dalle à créer',
+  EQUERRES_MURALES: 'équerres murales',
+  SUPPORTS_AU_SOL: 'supports au sol',
+  AUTRE: 'autre',
 };
 
 const DOCS_ATTENDUS = ['PIECE_IDENTITE', 'AVIS_IMPOSITION', 'JUSTIFICATIF_DOMICILE', 'FACTURE_ENERGIE'];
@@ -77,6 +114,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   const donnees: DonneesRapportPdf = {
     reference: opportunite.reference,
     editeLe: new Date().toISOString(),
+    logo: await chargerLogo(settings.company.logoPath),
     entreprise: settings.company.name,
     client: {
       nom: `${opportunite.customer.firstName} ${opportunite.customer.lastName}`,
@@ -130,13 +168,13 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
       serie: electrique?.meterSerialNumber ?? null,
     },
     existant: {
-      chauffage: opportunite.property.existingHeating?.replace(/_/g, ' ').toLowerCase() ?? null,
-      emetteurs: opportunite.property.emitterType?.replace(/_/g, ' ').toLowerCase() ?? null,
-      ecs: opportunite.property.domesticHotWater?.replace(/_/g, ' ').toLowerCase() ?? null,
+      chauffage: opportunite.property.existingHeating ? (LIBELLE_CHAUFFAGE[opportunite.property.existingHeating] ?? null) : null,
+      emetteurs: opportunite.property.emitterType ? (LIBELLE_EMETTEURS[opportunite.property.emitterType] ?? null) : null,
+      ecs: opportunite.property.domesticHotWater ? (LIBELLE_ECS[opportunite.property.domesticHotWater] ?? null) : null,
     },
     groupeExterieur: {
       emplacement: visite?.outdoorUnitLocation ?? null,
-      support: visite?.outdoorUnitSupport?.replace(/_/g, ' ').toLowerCase() ?? null,
+      support: visite?.outdoorUnitSupport ? (LIBELLE_SUPPORT[visite.outdoorUnitSupport] ?? null) : null,
       dalleACreer: visite?.outdoorUnitSupport === 'DALLE_A_CREER' ? 'Oui' : 'Non',
       precisions: visite?.outdoorUnitSupportNote ?? null,
     },
@@ -150,7 +188,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     alertes,
   };
 
-  const element = createElement(RapportVisitePdf, { d: donnees }) as React.ReactElement<DocumentProps>;
+  const element = createElement(RapportVisitePdf, { d: assainirPourPdf(donnees) }) as React.ReactElement<DocumentProps>;
   const buffer = Buffer.from(await renderToBuffer(element));
 
   await audit({ userId: user.id, action: 'EXPORT_RAPPORT_VISITE', entity: 'Opportunity', entityId: id });

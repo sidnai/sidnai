@@ -4,14 +4,15 @@
  * saisies pendant le rendez-vous, sans aucune ressaisie.
  */
 
-import { Document, Page, Text, View } from '@react-pdf/renderer';
-import { COULEURS, dateFr, styles } from './theme';
-import { formatCentsCompact } from '@/lib/money';
+import { Document, Image, Page, Text, View } from '@react-pdf/renderer';
+import { COULEURS, dateFr, euro, euroCourt, styles } from './theme';
 
 export interface DonneesRapportPdf {
   reference: string;
   editeLe: string;
   entreprise: string | null;
+  /** Logo de l'entreprise, ou null si non configuré. */
+  logo: Buffer | null;
   client: { nom: string; telephone: string; email: string | null };
   chantier: { adresse: string; codePostal: string; ville: string };
   commercial: string;
@@ -76,6 +77,7 @@ export function RapportVisitePdf({ d }: { d: DonneesRapportPdf }) {
       <Page size="A4" style={styles.page}>
         <View style={[styles.ligne, { marginBottom: 12 }]}>
           <View>
+            {d.logo && <Image src={d.logo} style={{ width: 120, height: 35, objectFit: 'contain', marginBottom: 5 }} />}
             <Text style={styles.h1}>RAPPORT DE VISITE</Text>
             <Text style={styles.petit}>Document interne — back-office et équipe technique</Text>
           </View>
@@ -103,10 +105,10 @@ export function RapportVisitePdf({ d }: { d: DonneesRapportPdf }) {
           {d.devis && (
             <>
               <L label="Devis" valeur={`${d.devis.numero} (v${d.devis.version})`} />
-              <L label="Prix après remise" valeur={formatCentsCompact(d.devis.prixApresRemiseCents)} />
-              <L label="MaPrimeRénov' estimée" valeur={formatCentsCompact(d.devis.mprCents)} />
-              <L label="Prime CEE estimée" valeur={formatCentsCompact(d.devis.ceeCents)} />
-              <L label="Reste à charge" valeur={formatCentsCompact(d.devis.resteAChargeCents)} />
+              <L label="Prix après remise" valeur={euroCourt(d.devis.prixApresRemiseCents)} />
+              <L label="MaPrimeRénov' estimée" valeur={euroCourt(d.devis.mprCents)} />
+              <L label="Prime CEE estimée" valeur={euroCourt(d.devis.ceeCents)} />
+              <L label="Reste à charge" valeur={euroCourt(d.devis.resteAChargeCents)} />
               <L label="Mode de règlement" valeur={d.devis.paiement} />
               <L label="Signé le" valeur={d.devis.signeLe ? dateFr(d.devis.signeLe) : 'non signé'} />
             </>

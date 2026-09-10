@@ -7,20 +7,32 @@
    ========================================================================== */
 
 @theme {
-  --color-encre-950: #0a1628;
-  --color-encre-900: #0f2038;
-  --color-encre-800: #1a2f4d;
-  --color-encre-700: #26415f;
-  --color-encre-500: #55708f;
-  --color-encre-300: #a7b8cc;
-  --color-encre-100: #e2e9f1;
-  --color-encre-50: #f3f6fa;
+  /* Palette dérivée du logo Rapide Chauffage.
+     Rouge de marque #E73E1E, bleu de marque #525AA1.
+     Les neutres sont teintés du bleu de marque pour rester cohérents. */
+  --color-encre-950: #131634;
+  --color-encre-900: #1c2049;
+  --color-encre-800: #2a2f60;
+  --color-encre-700: #3f4680;
+  --color-encre-500: #6f76a6;
+  --color-encre-300: #aaaecd;
+  --color-encre-100: #e2e4f0;
+  --color-encre-50: #f3f4fa;
 
-  --color-flamme-700: #b8410f;
-  --color-flamme-600: #d94f14;
-  --color-flamme-500: #f4661f;
-  --color-flamme-100: #ffe8dc;
-  --color-flamme-50: #fff4ee;
+  /* Rouge de marque — appels à l'action et reste à charge. */
+  --color-flamme-700: #c02f12;
+  --color-flamme-600: #e73e1e;
+  --color-flamme-500: #ee5432;
+  --color-flamme-100: #fcded5;
+  --color-flamme-50: #fef4f1;
+
+  /* Bleu de marque — éléments secondaires et accents. */
+  --color-marine-900: #2a2f63;
+  --color-marine-700: #414892;
+  --color-marine-600: #525aa1;
+  --color-marine-500: #6d76b5;
+  --color-marine-100: #dcdef0;
+  --color-marine-50: #f0f1f8;
 
   --color-menthe-700: #056e51;
   --color-menthe-600: #068863;
