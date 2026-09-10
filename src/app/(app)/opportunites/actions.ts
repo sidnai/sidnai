@@ -10,6 +10,9 @@ import { avancerStatut, chargerOpportunite, genererReference } from '@/lib/serve
 import { departementDepuisCodePostal } from '@/lib/geo';
 import { champ, champBool, clientSchema, foyerSchema, logementSchema } from '@/lib/validation/schemas';
 import { eurosToCents } from '@/lib/money';
+import { calculateAids } from '@/lib/engines/aids';
+import { loadAidSchemes } from '@/lib/server/snapshots';
+import type { Prisma } from '@prisma/client';
 
 export interface EtatFormulaire {
   erreur?: string;
@@ -291,13 +294,55 @@ export async function enregistrerFoyer(
     },
   });
 
+  // Le calcul d'aides est PERSISTÉ avec le snapshot des barèmes utilisés :
+  // c'est lui qui alimente la progression, le dossier technique et le rapport.
+  const systemType = opportunite.systemType ?? 'AIR_EAU';
+  const schemes = await loadAidSchemes(systemType);
+  const aides = calculateAids({
+    household: {
+      peopleCount: parsed.data.peopleCount,
+      taxableIncomeCents,
+      ileDeFrance: parsed.data.ileDeFrance,
+    },
+    systemType,
+    heatedAreaM2: opportunite.property.heatedAreaM2,
+    includesThermodynamicTank: opportunite.property.domesticHotWater === 'BALLON_THERMODYNAMIQUE',
+    incomeThresholdScheme: schemes.incomeThresholds,
+    mprScheme: schemes.mpr,
+    ceeScheme: schemes.cee,
+  });
+
+  await prisma.aidCalculation.create({
+    data: {
+      opportunityId: opportuniteId,
+      peopleCount: parsed.data.peopleCount,
+      taxableIncomeCents,
+      ileDeFrance: parsed.data.ileDeFrance,
+      heatedAreaM2: opportunite.property.heatedAreaM2,
+      systemType,
+      profile: aides.profile,
+      mprAmountCents: aides.mprAmountCents,
+      ceeAmountCents: aides.ceeAmountCents,
+      totalAidsCents: aides.totalAidsCents,
+      warnings: aides.warnings as unknown as Prisma.InputJsonValue,
+      schemeSnapshot: aides.schemeSnapshot as unknown as Prisma.InputJsonValue,
+    },
+  });
+
+  await avancerStatut(opportuniteId, 'SIMULATION_EFFECTUEE', user.id);
+
   await audit({
     userId: user.id,
-    action: 'MAJ_FOYER',
+    action: 'CALCUL_AIDES',
     entity: 'Household',
     entityId: opportunite.customerId,
     // Le RFR est une donnée sensible : on trace la modification sans recopier le montant.
-    after: { peopleCount: parsed.data.peopleCount, ileDeFrance: parsed.data.ileDeFrance },
+    after: {
+      peopleCount: parsed.data.peopleCount,
+      ileDeFrance: parsed.data.ileDeFrance,
+      profil: aides.profile,
+      totalAidsCents: aides.totalAidsCents,
+    },
   });
 
   revalidatePath(`/opportunites/${opportuniteId}`, 'layout');
