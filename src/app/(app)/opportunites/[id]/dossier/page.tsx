@@ -2,7 +2,9 @@ import Link from 'next/link';
 import { requireUser } from '@/lib/auth/session';
 import { chargerOpportunite, devisCourant } from '@/lib/server/opportunites';
 import { getCrmSettings } from '@/lib/server/settings';
+import { prisma } from '@/lib/db';
 import { OngletsApresVente } from '@/components/onglets-apres-vente';
+import { GestionStatut } from '@/components/gestion-statut';
 import { Carte, LigneInfo } from '@/components/ui';
 import { formatCentsCompact } from '@/lib/money';
 import { PROFILE_META } from '@/lib/engines/aids';
@@ -47,6 +49,11 @@ export default async function PageDossier({ params }: { params: Promise<{ id: st
   const user = await requireUser();
   const opportunite = await chargerOpportunite(id, user);
   const settings = await getCrmSettings();
+  const historique = await prisma.opportunityStatusHistory.findMany({
+    where: { opportunityId: id },
+    orderBy: { createdAt: 'desc' },
+    take: 20,
+  });
   const { quote, version } = devisCourant(opportunite);
   const sizing = opportunite.sizings[0] ?? null;
   const aide = opportunite.aidCalculations[0] ?? null;
@@ -82,6 +89,17 @@ export default async function PageDossier({ params }: { params: Promise<{ id: st
           Exporter en PDF
         </Link>
       </div>
+
+      <GestionStatut
+        opportuniteId={id}
+        statutActuel={opportunite.status}
+        historique={historique.map((h) => ({
+          id: h.id,
+          toStatus: h.toStatus,
+          createdAt: h.createdAt.toISOString(),
+          comment: h.comment,
+        }))}
+      />
 
       <Carte titre="Client et chantier">
         <LigneInfo label="Client" valeur={`${opportunite.customer.firstName} ${opportunite.customer.lastName}`} />

@@ -315,3 +315,39 @@ export async function choisirSysteme(opportuniteId: string, systeme: 'AIR_EAU' |
   await avancerStatut(opportuniteId, 'SIMULATION_EFFECTUEE', user.id);
   revalidatePath(`/opportunites/${opportuniteId}`, 'layout');
 }
+
+/**
+ * Changement de statut manuel dans le pipeline.
+ * Un dossier signé ne peut pas revenir à un état antérieur à la signature :
+ * seuls PERDU et ANNULÉ restent possibles, et ils sont historisés.
+ */
+export async function changerStatutOpportunite(
+  opportuniteId: string,
+  statut: import('@prisma/client').OpportunityStatus,
+  commentaire?: string,
+): Promise<void> {
+  const user = await getSessionUser();
+  if (!user) redirect('/connexion');
+  assertCan(user.role, 'opportunity:write');
+
+  const opportunite = await chargerOpportunite(opportuniteId, user);
+  const { changerStatut } = await import('@/lib/server/opportunites');
+
+  const dejaSigne = opportunite.quotes.some((q) => q.versions.some((v) => v.signature));
+  const anterieurs = ['NOUVEAU', 'RDV_EN_COURS', 'SIMULATION_EFFECTUEE', 'DEVIS_GENERE', 'DEVIS_ENVOYE'];
+  if (dejaSigne && anterieurs.includes(statut)) {
+    throw new Error("Ce dossier est signé : son statut ne peut pas revenir à un état antérieur à la signature.");
+  }
+
+  await changerStatut(opportuniteId, statut, user.id, commentaire);
+  await audit({
+    userId: user.id,
+    action: 'CHANGEMENT_STATUT',
+    entity: 'Opportunity',
+    entityId: opportuniteId,
+    before: { status: opportunite.status },
+    after: { status: statut },
+    reason: commentaire ?? null,
+  });
+  revalidatePath(`/opportunites/${opportuniteId}`, 'layout');
+}
