@@ -3,7 +3,6 @@
  * pur adapté au système, et persiste le résultat avec ses hypothèses.
  */
 
-import 'server-only';
 import { prisma } from '@/lib/db';
 import type { Prisma } from '@prisma/client';
 import {

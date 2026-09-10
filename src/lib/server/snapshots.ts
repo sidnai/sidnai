@@ -6,7 +6,6 @@
  * est appliqué ici, une seule fois, pour tous les moteurs.
  */
 
-import 'server-only';
 import { prisma } from '@/lib/db';
 import type { Prisma, SystemType as DbSystemType } from '@prisma/client';
 import type {

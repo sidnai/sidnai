@@ -3,7 +3,6 @@
  * Aucun appelant ne doit coder une valeur en dur : tout passe par ici.
  */
 
-import 'server-only';
 import { prisma } from '@/lib/db';
 
 export type SettingsMap = Map<string, string>;

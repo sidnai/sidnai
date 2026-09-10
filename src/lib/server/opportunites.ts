@@ -3,15 +3,18 @@
  * par commercial lorsqu'il est activé.
  */
 
-import 'server-only';
-import { notFound } from 'next/navigation';
 import { prisma } from '@/lib/db';
 import { opportunityScope } from '@/lib/auth/rbac';
 import type { SessionUser } from '@/lib/auth/session';
 import { getCrmSettings } from './settings';
 import type { EtapeCode } from '@/lib/parcours';
 
-export async function chargerOpportunite(id: string, user: SessionUser) {
+/**
+ * Charge une opportunité en appliquant le cloisonnement.
+ * Renvoie `null` si elle n'existe pas ou n'est pas accessible : la décision
+ * d'afficher un 404 appartient à la page, pas à la couche d'accès aux données.
+ */
+export async function trouverOpportunite(id: string, user: SessionUser) {
   const settings = await getCrmSettings();
   const scope = opportunityScope(user.role, user.id, settings.enforceOwnerScope);
 
@@ -39,11 +42,20 @@ export async function chargerOpportunite(id: string, user: SessionUser) {
     },
   });
 
-  if (!opportunite) notFound();
   return opportunite;
 }
 
-export type OpportuniteComplete = Awaited<ReturnType<typeof chargerOpportunite>>;
+export type OpportuniteComplete = NonNullable<Awaited<ReturnType<typeof trouverOpportunite>>>;
+
+/** Variante utilisée par les pages : un dossier inaccessible donne un 404. */
+export async function chargerOpportunite(id: string, user: SessionUser): Promise<OpportuniteComplete> {
+  const opportunite = await trouverOpportunite(id, user);
+  if (!opportunite) {
+    const { notFound } = await import('next/navigation');
+    notFound();
+  }
+  return opportunite as OpportuniteComplete;
+}
 
 /** Devis courant = version la plus récente du devis le plus récent. */
 export function devisCourant(opportunite: OpportuniteComplete) {
