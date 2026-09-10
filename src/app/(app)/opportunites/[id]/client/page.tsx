@@ -1,4 +1,4 @@
-import { getSessionUser } from '@/lib/auth/session';
+import { requireUser } from '@/lib/auth/session';
 import { chargerOpportunite, etapesCompletes } from '@/lib/server/opportunites';
 import { Progression } from '@/components/progression';
 import { FormulaireClient } from '@/components/formulaire-client';
@@ -6,7 +6,7 @@ import { enregistrerClient } from '../../actions';
 
 export default async function PageClient({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const user = (await getSessionUser())!;
+  const user = await requireUser();
   const opportunite = await chargerOpportunite(id, user);
   const { customer, property } = opportunite;
 

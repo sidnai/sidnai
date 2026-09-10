@@ -9,6 +9,7 @@
 
 import { createHash, randomBytes } from 'node:crypto';
 import { cookies } from 'next/headers';
+import { redirect } from 'next/navigation';
 import { SignJWT, jwtVerify } from 'jose';
 import { prisma } from '@/lib/db';
 import type { Role } from '@prisma/client';
@@ -125,4 +126,17 @@ export async function destroySession(): Promise<void> {
 export async function purgeExpiredSessions(): Promise<number> {
   const result = await prisma.session.deleteMany({ where: { expiresAt: { lt: new Date() } } });
   return result.count;
+}
+
+/**
+ * Exige une session valide.
+ *
+ * Indispensable dans les pages ET les layouts : Next.js rend les deux en
+ * parallèle, la redirection d'un layout n'empêche donc pas le rendu de la
+ * page. Chaque page protégée appelle donc ce garde explicitement.
+ */
+export async function requireUser(): Promise<SessionUser> {
+  const user = await getSessionUser();
+  if (!user) redirect('/connexion');
+  return user;
 }

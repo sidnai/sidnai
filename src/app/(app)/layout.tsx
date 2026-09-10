@@ -1,12 +1,10 @@
-import { redirect } from 'next/navigation';
 import Link from 'next/link';
-import { getSessionUser } from '@/lib/auth/session';
+import { requireUser } from '@/lib/auth/session';
 import { ROLE_LABELS, can } from '@/lib/auth/rbac';
 import { seDeconnecter } from '@/app/connexion/actions';
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  const user = await getSessionUser();
-  if (!user) redirect('/connexion');
+  const user = await requireUser();
 
   const initiales = `${user.firstName[0] ?? ''}${user.lastName[0] ?? ''}`.toUpperCase();
 

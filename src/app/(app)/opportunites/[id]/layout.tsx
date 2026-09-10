@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { getSessionUser } from '@/lib/auth/session';
+import { requireUser } from '@/lib/auth/session';
 import { chargerOpportunite } from '@/lib/server/opportunites';
 import { STATUTS } from '@/lib/parcours';
 
@@ -11,7 +11,7 @@ export default async function OpportuniteLayout({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const user = (await getSessionUser())!;
+  const user = await requireUser();
   const opportunite = await chargerOpportunite(id, user);
   const statut = STATUTS[opportunite.status] ?? { libelle: opportunite.status, badge: 'badge-neutre' };
 

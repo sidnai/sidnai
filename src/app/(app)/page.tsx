@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { getSessionUser } from '@/lib/auth/session';
+import { requireUser } from '@/lib/auth/session';
 import { prisma } from '@/lib/db';
 import { opportunityScope } from '@/lib/auth/rbac';
 import { getCrmSettings } from '@/lib/server/settings';
@@ -10,7 +10,7 @@ import { Vide } from '@/components/ui';
 export const dynamic = 'force-dynamic';
 
 export default async function Tableau() {
-  const user = (await getSessionUser())!;
+  const user = await requireUser();
   const settings = await getCrmSettings();
   const scope = opportunityScope(user.role, user.id, settings.enforceOwnerScope);
 

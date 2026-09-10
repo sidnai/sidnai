@@ -1,4 +1,4 @@
-import { getSessionUser } from '@/lib/auth/session';
+import { requireUser } from '@/lib/auth/session';
 import { chargerOpportunite, etapesCompletes } from '@/lib/server/opportunites';
 import { loadAidSchemes, loadDiscount, loadPriceRules } from '@/lib/server/snapshots';
 import { getCrmSettings } from '@/lib/server/settings';
@@ -13,7 +13,7 @@ import { enregistrerFoyer } from '../../actions';
 
 export default async function PageAides({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const user = (await getSessionUser())!;
+  const user = await requireUser();
   const opportunite = await chargerOpportunite(id, user);
   const settings = await getCrmSettings();
 
