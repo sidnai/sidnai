@@ -93,7 +93,7 @@ export function BlocFinancier({
 
       {/* Le reste à charge est l'information financière la plus visible. */}
       <div className="mt-4 bg-gradient-to-br from-flamme-600 to-flamme-700 px-5 py-6 text-center">
-        <p className="text-xs font-bold uppercase tracking-[0.2em] text-white/80">Reste à charge</p>
+        <p className="text-xs font-bold uppercase tracking-[0.2em] text-white">Reste à charge</p>
         <p className="montant mt-1 text-5xl font-black leading-none text-white sm:text-6xl">
           {formatCentsCompact(donnees.remainingCostCents)}
         </p>
