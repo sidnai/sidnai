@@ -1,4 +1,4 @@
-# Matrice des exigences — CRM Rapide Chauffage V1
+# Matrice des exigences — CRM Groupe FOURIER V1
 
 Légende du statut des données, reprise du cahier des charges (§0) :
 

@@ -7,7 +7,7 @@ import { Carte, Vide } from '@/components/ui';
 import { CANAL_VAGUE, EnTete, STATUT_VAGUE, STATUT_ZONE, SousNavigation, nf, taux } from './commun';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'Prospection — CRM Rapide Chauffage' };
+export const metadata = { title: 'Prospection — CRM Groupe FOURIER' };
 
 function Chiffre({ libelle, valeur, detail }: { libelle: string; valeur: string; detail?: string }) {
   return (

@@ -7,7 +7,7 @@ import { creerVague } from '../actions';
 import { CANAL_VAGUE, EnTete, STATUT_VAGUE, SousNavigation, nf } from '../commun';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'Vagues d’envoi — CRM Rapide Chauffage' };
+export const metadata = { title: 'Vagues d’envoi — CRM Groupe FOURIER' };
 
 export default async function PageVagues() {
   const user = await requireUser();

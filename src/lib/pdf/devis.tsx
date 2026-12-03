@@ -140,7 +140,7 @@ export function DevisPdf({ d }: { d: DonneesDevisPdf }) {
   return (
     <Document
       title={`Devis ${d.numero}`}
-      author={d.entreprise.name ?? 'Rapide Chauffage'}
+      author={d.entreprise.name ?? 'Groupe FOURIER'}
       subject={`Devis ${d.systeme === 'AIR_EAU' ? 'pompe à chaleur Air/Eau' : 'pompe à chaleur Air/Air'}`}
     >
       {/* ================== PAGE 1 — IMPACT COMMERCIAL ================== */}
@@ -160,7 +160,7 @@ export function DevisPdf({ d }: { d: DonneesDevisPdf }) {
                 }}
               >
                 <Text style={{ color: COULEURS.blanc, fontSize: 14, fontFamily: 'Helvetica-Bold' }}>
-                  {d.entreprise.name ?? 'RAPIDE CHAUFFAGE'}
+                  {d.entreprise.name ?? 'GROUPE FOURIER'}
                 </Text>
               </View>
             )}

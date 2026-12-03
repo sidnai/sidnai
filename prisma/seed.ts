@@ -661,7 +661,7 @@ async function seedSettings() {
     { key: 'INSTALL_LEAD_DAYS_MIN', label: 'Délai d’installation prévisionnel minimum (jours)', category: 'PLANNING', type: 'INT', value: '7', description: 'Projection J+7 lorsque le dossier le permet. Date PRÉVISIONNELLE, jamais garantie.' },
     { key: 'INSTALL_LEAD_DAYS_MAX', label: 'Délai d’installation prévisionnel maximum (jours)', category: 'PLANNING', type: 'INT', value: '10', description: 'Projection J+10 lorsque le dossier le permet. Date PRÉVISIONNELLE, jamais garantie.' },
     { key: 'WARRANTY_10Y_ENABLED', label: 'Afficher le bloc « Garantie commerciale 10 ans » sur le devis', category: 'CONTRACTUEL', type: 'BOOLEAN', value: 'false', description: 'VALIDATION CONTRACTUELLE REQUISE : ne peut être activé qu’après validation écrite du contrat (périmètre, pièces, main-d’œuvre, déplacement, exclusions, entretien).', requiresValidation: true },
-    { key: 'COMPANY_NAME', label: 'Raison sociale', category: 'ENTREPRISE', type: 'STRING', value: 'SAS RAPIDE CHAUFFAGE', description: 'Entreprise de référence du cahier des charges.' },
+    { key: 'COMPANY_NAME', label: 'Raison sociale', category: 'ENTREPRISE', type: 'STRING', value: 'Groupe FOURIER', description: 'Raison sociale complète (forme juridique comprise) à vérifier.' },
     { key: 'COMPANY_ADDRESS', label: 'Adresse du siège', category: 'ENTREPRISE', type: 'STRING', value: '', description: PARAM_REQUIS, requiresValidation: true },
     { key: 'COMPANY_SIRET', label: 'SIRET', category: 'ENTREPRISE', type: 'STRING', value: '', description: PARAM_REQUIS, requiresValidation: true },
     { key: 'COMPANY_PHONE', label: 'Téléphone', category: 'ENTREPRISE', type: 'STRING', value: '', description: PARAM_REQUIS, requiresValidation: true },
@@ -669,7 +669,7 @@ async function seedSettings() {
     { key: 'COMPANY_RGE_LABEL', label: 'Qualification RGE', category: 'ENTREPRISE', type: 'STRING', value: '', description: `${PARAM_REQUIS} — aucune qualification RGE n’est pré-remplie par le CRM.`, requiresValidation: true },
     { key: 'PROSPECTION_URL_BASE', label: 'Adresse du simulateur imprimée dans les QR codes', category: 'PROSPECTION', type: 'STRING', value: '', description: 'Ex. : https://crm.votre-domaine.fr/eligibilite. Vide = adresse du serveur qui produit l’export.' },
     { key: 'COMPANY_INSURANCE', label: 'Assurance décennale', category: 'ENTREPRISE', type: 'STRING', value: '', description: PARAM_REQUIS, requiresValidation: true },
-    { key: 'COMPANY_LOGO_PATH', label: 'Logo utilisé sur les documents PDF', category: 'ENTREPRISE', type: 'STRING', value: 'public/logo-devis.png', description: 'Chemin du fichier, relatif à la racine de l’application. Laisser vide pour n’afficher que la raison sociale.' },
+    { key: 'COMPANY_LOGO_PATH', label: 'Logo utilisé sur les documents PDF', category: 'ENTREPRISE', type: 'STRING', value: 'public/logo-devis.png', description: 'Logo provisoire (texte « Groupe FOURIER ») : remplacez le fichier par le logo officiel. Chemin du fichier, relatif à la racine de l’application. Laisser vide pour n’afficher que la raison sociale.' },
     { key: 'VAT_RATE_BPS', label: 'Taux de TVA applicable (points de base)', category: 'DEVIS', type: 'STRING', value: '', description: `${PARAM_REQUIS} — TVA selon chantier, à faire valider (point BLOQUANT du cahier des charges §20).`, requiresValidation: true },
     { key: 'ENFORCE_OWNER_SCOPE', label: 'Un commercial ne voit que ses propres dossiers', category: 'SECURITE', type: 'BOOLEAN', value: 'true', description: 'Cloisonnement des dossiers par commercial.' },
   ];
@@ -792,7 +792,7 @@ async function seedTexts() {
 }
 
 async function main() {
-  console.log('\nSeed CRM Rapide Chauffage V1\n');
+  console.log('\nSeed CRM Groupe FOURIER V1\n');
   await seedUsers();
   await seedIncomeThresholds();
   await seedMpr();

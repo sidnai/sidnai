@@ -8,7 +8,7 @@ import { CaseToutCocher } from '../case-tout-cocher';
 import { EnTete, STATUT_ZONE, SousNavigation, lireFiltres, nf, requeteFiltres, whereZones } from '../commun';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'Rues ciblées — CRM Rapide Chauffage' };
+export const metadata = { title: 'Rues ciblées — CRM Groupe FOURIER' };
 
 const PAR_PAGE = 50;
 

@@ -73,7 +73,7 @@ function L({ label, valeur }: { label: string; valeur: string | number | null | 
 
 export function RapportVisitePdf({ d }: { d: DonneesRapportPdf }) {
   return (
-    <Document title={`Rapport de visite ${d.reference}`} author={d.entreprise ?? 'Rapide Chauffage'}>
+    <Document title={`Rapport de visite ${d.reference}`} author={d.entreprise ?? 'Groupe FOURIER'}>
       <Page size="A4" style={styles.page}>
         <View style={[styles.ligne, { marginBottom: 12 }]}>
           <View>

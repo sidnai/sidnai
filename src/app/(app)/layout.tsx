@@ -13,19 +13,19 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <div className="min-h-dvh">
       <header className="sans-impression sticky top-0 z-40 border-b border-encre-100 bg-white zone-sure-haut">
         <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-2.5">
-          <Link href="/" aria-label="Rapide Chauffage — accueil" className="flex shrink-0 items-center">
+          <Link href="/" aria-label="Groupe FOURIER — accueil" className="flex shrink-0 items-center">
             {/* Logo complet dès que la place le permet, icône seule sur petit écran. */}
             <Image
-              src="/logo-rapide-chauffage.png"
-              alt="Rapide Chauffage"
+              src="/logo-groupe-fourier.png"
+              alt="Groupe FOURIER"
               width={1303}
               height={384}
               priority
               className="hidden h-8 w-auto sm:block"
             />
             <Image
-              src="/icone-rapide-chauffage.png"
-              alt="Rapide Chauffage"
+              src="/icone-groupe-fourier.png"
+              alt="Groupe FOURIER"
               width={512}
               height={512}
               priority

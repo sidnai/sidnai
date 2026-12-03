@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// CRM terrain Rapide Chauffage — schéma de données V1
+// CRM terrain Groupe FOURIER — schéma de données V1
 // Règle transverse : tout montant est stocké en CENTIMES ENTIERS (Int).
 // Règle transverse : tout barème est versionné (validFrom / validUntil / active).
 // ---------------------------------------------------------------------------

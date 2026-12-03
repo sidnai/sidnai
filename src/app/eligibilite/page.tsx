@@ -4,7 +4,7 @@ import { TEXTE_CONSENTEMENT } from './consentement';
 import { FormulaireSimulateur } from './formulaire';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'Pompe à chaleur : vérifiez votre éligibilité — Rapide Chauffage' };
+export const metadata = { title: 'Pompe à chaleur : vérifiez votre éligibilité — Groupe FOURIER' };
 
 /**
  * Simulateur public d'éligibilité — destination du QR code du canal 1.
@@ -18,7 +18,7 @@ export default async function PageEligibilite({
   const { z } = await searchParams;
   const codeZone = /^[A-Z0-9-]{1,40}$/i.test(z ?? '') ? z! : '';
   const settings = await loadSettings().catch(() => new Map<string, string>());
-  const raison = settingString(settings, 'COMPANY_NAME') ?? 'Rapide Chauffage';
+  const raison = settingString(settings, 'COMPANY_NAME') ?? 'Groupe FOURIER';
   const siret = settingString(settings, 'COMPANY_SIRET');
   const rge = settingString(settings, 'COMPANY_RGE_LABEL');
 
@@ -26,7 +26,7 @@ export default async function PageEligibilite({
     <main className="min-h-dvh bg-encre-50 px-4 py-8">
       <div className="mx-auto w-full max-w-lg">
         <div className="mb-6 flex justify-center">
-          <Image src="/logo-rapide-chauffage.png" alt={raison} width={1303} height={384} priority className="h-10 w-auto" />
+          <Image src="/logo-groupe-fourier.png" alt={raison} width={1303} height={384} priority className="h-10 w-auto" />
         </div>
         <h1 className="text-center text-2xl font-bold text-encre-900">
           Remplacer votre chaudière par une pompe à chaleur

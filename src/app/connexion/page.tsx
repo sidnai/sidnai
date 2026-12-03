@@ -3,7 +3,7 @@ import Image from 'next/image';
 import { getSessionUser } from '@/lib/auth/session';
 import { FormulaireConnexion } from './formulaire';
 
-export const metadata = { title: 'Connexion — CRM Rapide Chauffage' };
+export const metadata = { title: 'Connexion — CRM Groupe FOURIER' };
 
 export default async function PageConnexion() {
   if (await getSessionUser()) redirect('/');
@@ -16,8 +16,8 @@ export default async function PageConnexion() {
               marque n'aurait pas assez de contraste sur le fond sombre. */}
           <div className="mb-5 rounded-2xl bg-white px-6 py-4 shadow-lg">
             <Image
-              src="/logo-rapide-chauffage.png"
-              alt="Rapide Chauffage"
+              src="/logo-groupe-fourier.png"
+              alt="Groupe FOURIER"
               width={1303}
               height={384}
               priority

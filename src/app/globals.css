@@ -1,13 +1,13 @@
 @import "tailwindcss";
 
 /* ==========================================================================
-   Système de design — CRM terrain Rapide Chauffage
+   Système de design — CRM terrain Groupe FOURIER
    Pensé pour un usage à une main sur iPhone, en extérieur, parfois au soleil :
    contrastes élevés, cibles tactiles d'au moins 48 px, typographie large.
    ========================================================================== */
 
 @theme {
-  /* Palette dérivée du logo Rapide Chauffage.
+  /* Palette de la charte (provisoire).
      Rouge de marque #E73E1E, bleu de marque #525AA1.
      Les neutres sont teintés du bleu de marque pour rester cohérents. */
   --color-encre-950: #131634;

@@ -116,8 +116,8 @@ Les fichiers sont dérivés une seule fois du logo source, puis versionnés :
 
 | Fichier | Usage |
 |---|---|
-| `public/logo-rapide-chauffage.png` | Logo horizontal détouré — en-tête (à partir de 640 px) et écran de connexion |
-| `public/icone-rapide-chauffage.png` | Icône seule détourée — en-tête sur mobile |
+| `public/logo-groupe-fourier.png` | Logo horizontal détouré — en-tête (à partir de 640 px) et écran de connexion |
+| `public/icone-groupe-fourier.png` | Icône seule détourée — en-tête sur mobile |
 | `public/logo-devis.png` | Version sur fond blanc, embarquée dans les trois PDF |
 | `public/icone-192.png`, `public/icone-512.png` | Icônes PWA « maskable », marge de 20 % pour survivre au rognage |
 | `src/app/icon.png`, `src/app/apple-icon.png` | Favicon et icône d'écran d'accueil iOS (fond blanc, iOS ne gère pas la transparence) |

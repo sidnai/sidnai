@@ -8,7 +8,7 @@ import { changerStatutProspect, enregistrerNotesProspect } from './actions';
 import { FILTRES_STATUT, decouperNom, estConvertible, lireFiltreStatut } from './conversion';
 import { FormulaireConversion } from './formulaire-conversion';
 
-export const metadata = { title: 'Demandes entrantes — CRM Rapide Chauffage' };
+export const metadata = { title: 'Demandes entrantes — CRM Groupe FOURIER' };
 export const dynamic = 'force-dynamic';
 
 const PAR_PAGE = 50;

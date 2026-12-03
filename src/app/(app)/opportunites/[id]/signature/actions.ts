@@ -287,12 +287,12 @@ export async function envoyerDevisSigne(
   const resultat = await envoyerAuClient(
     {
       destinataire,
-      sujet: `Votre devis ${quote.number} — ${settings.company.name ?? 'Rapide Chauffage'}`,
+      sujet: `Votre devis ${quote.number} — ${settings.company.name ?? 'Groupe FOURIER'}`,
       corps: corpsDevisSigne({
         civilite: civilites[opportunite.customer.civility] ?? '',
         nom: `${opportunite.customer.firstName} ${opportunite.customer.lastName}`,
         numeroDevis: quote.number,
-        entreprise: settings.company.name ?? 'Rapide Chauffage',
+        entreprise: settings.company.name ?? 'Groupe FOURIER',
       }),
       piecesJointes: [
         {

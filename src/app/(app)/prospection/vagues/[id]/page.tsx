@@ -9,7 +9,7 @@ import { changerStatutVague, retirerZoneDeVague, supprimerVague } from '../../ac
 import { CANAL_VAGUE, EnTete, STATUT_VAGUE, SousNavigation, nf, taux } from '../../commun';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'Vague d’envoi — CRM Rapide Chauffage' };
+export const metadata = { title: 'Vague d’envoi — CRM Groupe FOURIER' };
 
 const ACTION_STATUT: Record<string, string> = {
   BROUILLON: 'Repasser en brouillon',

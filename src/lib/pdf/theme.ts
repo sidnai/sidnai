@@ -3,7 +3,7 @@
 import { StyleSheet } from '@react-pdf/renderer';
 import { formatCents, formatCentsCompact, type Cents } from '@/lib/money';
 
-/** Couleurs reprises du logo Rapide Chauffage. */
+/** Couleurs de la charte (provisoire). */
 export const COULEURS = {
   encre: '#131634',
   encreClair: '#3f4680',

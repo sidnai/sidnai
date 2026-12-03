@@ -2,10 +2,10 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'CRM Rapide Chauffage',
+  title: 'CRM Groupe FOURIER',
   description: 'Outil de vente terrain — pompes à chaleur Air/Eau et Air/Air',
   manifest: '/manifest.webmanifest',
-  appleWebApp: { capable: true, statusBarStyle: 'black-translucent', title: 'Rapide Chauffage' },
+  appleWebApp: { capable: true, statusBarStyle: 'black-translucent', title: 'Groupe FOURIER' },
   formatDetection: { telephone: false },
 };
 

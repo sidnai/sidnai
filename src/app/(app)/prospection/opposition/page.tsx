@@ -6,7 +6,7 @@ import { enregistrerOpposition } from '../actions';
 import { EnTete, SousNavigation, nf } from '../commun';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'Liste d’opposition — CRM Rapide Chauffage' };
+export const metadata = { title: 'Liste d’opposition — CRM Groupe FOURIER' };
 
 const MOTIFS = [
   ['COURRIER', 'Courrier reçu'],

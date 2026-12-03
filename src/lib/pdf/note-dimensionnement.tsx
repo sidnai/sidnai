@@ -93,7 +93,7 @@ export function NoteDimensionnementPdf({ d }: { d: DonneesNotePdf }) {
   const conforme = d.statut === 'CONFORME';
 
   return (
-    <Document title={`Note de dimensionnement ${d.reference}`} author={d.entreprise.name ?? 'Rapide Chauffage'}>
+    <Document title={`Note de dimensionnement ${d.reference}`} author={d.entreprise.name ?? 'Groupe FOURIER'}>
       <Page size="A4" style={styles.page}>
         <View style={[styles.ligne, { marginBottom: 14 }]}>
           <View>

@@ -8,7 +8,7 @@ import { ajouterZoneAVague, changerStatutZone, enregistrerEnvois, retirerZoneDeV
 import { EnTete, STATUT_DEMANDE, STATUT_VAGUE, STATUT_ZONE, SousNavigation, nf } from '../../commun';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'Rue ciblée — CRM Rapide Chauffage' };
+export const metadata = { title: 'Rue ciblée — CRM Groupe FOURIER' };
 
 const MAX_ADRESSES = 500;
 const pct = (v: number | null) => (v === null ? '—' : `${nf(v * 100, 1)} %`);

@@ -28,7 +28,7 @@ export function FormulaireConnexion() {
           autoCapitalize="none"
           required
           className="champ"
-          placeholder="prenom@rapide-chauffage.fr"
+          placeholder="prenom.nom@exemple.fr"
         />
       </label>
 
