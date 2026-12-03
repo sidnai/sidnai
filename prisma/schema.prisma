@@ -1086,3 +1086,44 @@ model SyncOperation {
 
   @@index([userId, appliedAt])
 }
+
+// ============================== PROSPECTION =================================
+
+enum ProspectStatus {
+  NOUVEAU
+  RAPPELE
+  QUALIFIE
+  SIGNE
+  NON_ELIGIBLE
+  OPPOSITION
+}
+
+/// Demande reçue par le simulateur public d'éligibilité (canal 1 : courrier
+/// avec QR code). Le profil est ESTIMÉ sur déclaration : il n'engage rien
+/// tant que l'avis d'imposition n'a pas été vérifié dans le dossier client.
+model Prospect {
+  id                   String          @id @default(cuid())
+  /// Code zone du courrier (paramètre ?z= du QR code), si présent
+  codeZone             String?
+  nom                  String
+  telephone            String
+  email                String?
+  codePostal           String
+  department           String
+  ileDeFrance          Boolean
+  peopleCount          Int
+  proprietaireOccupant Boolean
+  maison               Boolean
+  existingHeating      ExistingHeating
+  /// Profil estimé sur le RFR déclaré (le RFR lui-même n'est pas conservé)
+  profilEstime         IncomeProfile
+  consentGivenAt       DateTime
+  consentText          String
+  status               ProspectStatus  @default(NOUVEAU)
+  notes                String?
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
+
+  @@index([status, createdAt])
+  @@index([codeZone])
+}

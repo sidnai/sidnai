@@ -235,3 +235,49 @@ describe('CSV', () => {
     expect(csv.startsWith('﻿a;b\r\n"x;y";2')).toBe(true);
   });
 });
+
+// ------------------------------------------------ Simulateur d'éligibilité
+import { evaluerSimulateur } from '@/lib/prospection/eligibilite';
+import { incomeThresholdScheme } from './fixtures';
+import { eur } from '@/lib/money';
+
+describe('Simulateur d’éligibilité', () => {
+  const plafonds = incomeThresholdScheme.thresholds!;
+  const base = { peopleCount: 2, ileDeFrance: false, proprietaireOccupant: true, maison: true, chauffage: 'CHAUDIERE_FIOUL' as const };
+
+  it('foyer Bleu hors IDF au fioul : cible (plafond 25 393 € à 2 personnes)', () => {
+    expect(evaluerSimulateur({ ...base, rfrCents: eur(25_393) }, plafonds)).toMatchObject({ verdict: 'CIBLE', profil: 'BLEU' });
+  });
+
+  it('foyer Jaune : cible', () => {
+    expect(evaluerSimulateur({ ...base, rfrCents: eur(32_553) }, plafonds)).toMatchObject({ verdict: 'CIBLE', profil: 'JAUNE' });
+  });
+
+  it('au-dessus du plafond Jaune : hors cible', () => {
+    expect(evaluerSimulateur({ ...base, rfrCents: eur(32_554) }, plafonds)).toMatchObject({ verdict: 'HORS_CIBLE', profil: 'VIOLET' });
+  });
+
+  it('Île-de-France : plafonds franciliens', () => {
+    expect(evaluerSimulateur({ ...base, ileDeFrance: true, rfrCents: eur(35_270) }, plafonds).profil).toBe('BLEU');
+  });
+
+  it('6 personnes : majoration par personne supplémentaire', () => {
+    // 40 835 + 5 151 = 45 986 €
+    expect(evaluerSimulateur({ ...base, peopleCount: 6, rfrCents: eur(45_986) }, plafonds).profil).toBe('BLEU');
+    expect(evaluerSimulateur({ ...base, peopleCount: 6, rfrCents: eur(45_987) }, plafonds).profil).toBe('JAUNE');
+  });
+
+  it('locataire ou appartement : hors cible, avec la raison', () => {
+    const r = evaluerSimulateur({ ...base, proprietaireOccupant: false, maison: false, rfrCents: eur(10_000) }, plafonds);
+    expect(r.verdict).toBe('HORS_CIBLE');
+    expect(r.raisons).toHaveLength(2);
+  });
+
+  it('chauffage électrique modeste : à étudier, pas de promesse', () => {
+    expect(evaluerSimulateur({ ...base, chauffage: 'ELECTRIQUE', rfrCents: eur(10_000) }, plafonds).verdict).toBe('A_ETUDIER');
+  });
+
+  it('sans barème : à étudier, jamais « éligible »', () => {
+    expect(evaluerSimulateur({ ...base, rfrCents: eur(10_000) }, []).verdict).toBe('A_ETUDIER');
+  });
+});

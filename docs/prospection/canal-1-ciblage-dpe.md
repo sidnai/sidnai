@@ -189,6 +189,41 @@ servent de liste de contrôle. Ils ne remplacent pas une validation juridique.
 
 ---
 
+## 6. Simulateur public et suivi des demandes (dans le CRM)
+
+- **`/eligibilite?z=CODE_ZONE`** est la page publique visée par le QR code. Elle
+  pose cinq questions (propriétaire occupant, maison, chauffage, code postal et
+  nombre de personnes, RFR). Elle estime le profil avec le **barème ANAH actif
+  du CRM** (`PLAFONDS_RESSOURCES`) et ne promet aucun montant. Le **RFR déclaré
+  n'est jamais conservé**. Une demande n'est enregistrée que si la personne
+  laisse son nom et son téléphone, coche l'accord, et que son verdict n'est pas
+  « hors cible ».
+- **`/prospects`**, réservé au commercial, au back-office et à
+  l'administrateur, liste les demandes à rappeler et permet de changer leur
+  statut. Le statut « Opposition » **efface aussitôt** le nom, le téléphone et
+  l'e-mail, mais garde le code zone pour le bilan.
+- **`/api/prospects/retours`** exporte directement le `retours.csv` attendu par
+  `bilan-campagne.mts`, sans aucune coordonnée personnelle.
+- L'URL à passer à `--url-base` est donc `https://<domaine du CRM>/eligibilite`.
+
+## 7. Toute la France en une commande
+
+```bash
+sh scripts/prospection/campagne-france.sh prospection-data/france https://<domaine>/eligibilite
+npx tsx scripts/prospection/fusionner.mts --dossier prospection-data/france
+```
+
+Le script traite les 96 départements métropolitains un par un et reprend où il
+s'est arrêté. Comptez environ 2 h pour 4,8 millions de DPE. Les DROM sont
+exclus, car leurs carreaux INSEE utilisent d'autres projections. La fusion
+produit `zones-france.csv` (classement national), `adresses-france.csv` et
+`synthese.md`.
+
+Node ne passe par un proxy HTTP que si `NODE_USE_ENV_PROXY=1` est défini
+(Node ≥ 22.21). Le script le définit lui-même.
+
+---
+
 ## 5. Fichiers
 
 | Fichier | Rôle |
@@ -201,3 +236,6 @@ servent de liste de contrôle. Ils ne remplacent pas une validation juridique.
 | `scripts/prospection/bilan-campagne.mts` | Taux de retour, calibrage |
 | `tests/prospection.test.ts` | Projections contre les points de référence IOGP, règles de ciblage |
 | `docs/prospection/courrier-canal-1.md` | Modèles de courrier |
+| `scripts/prospection/campagne-france.sh` · `fusionner.mts` | Traitement national et consolidation |
+| `src/lib/prospection/eligibilite.ts` · `src/app/eligibilite/` | Simulateur public |
+| `src/app/(app)/prospects/` · `src/app/api/prospects/retours/` | Suivi des demandes, export des retours |

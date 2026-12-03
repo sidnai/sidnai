@@ -25,7 +25,8 @@ export type Permission =
   | 'admin:pricing'
   | 'admin:aids'
   | 'admin:users'
-  | 'audit:read';
+  | 'audit:read'
+  | 'prospect:manage';
 
 const MATRIX: Record<Role, Permission[]> = {
   COMMERCIAL: [
@@ -36,6 +37,7 @@ const MATRIX: Record<Role, Permission[]> = {
     'document:read',
     'document:write',
     'technical:read',
+    'prospect:manage',
   ],
   ADMINISTRATIF: [
     'opportunity:read:all',
@@ -44,6 +46,7 @@ const MATRIX: Record<Role, Permission[]> = {
     'document:write',
     'document:review',
     'technical:read',
+    'prospect:manage',
   ],
   TECHNIQUE: ['opportunity:read:all', 'technical:read', 'technical:validate', 'document:read'],
   ADMINISTRATEUR: [
@@ -62,6 +65,7 @@ const MATRIX: Record<Role, Permission[]> = {
     'admin:aids',
     'admin:users',
     'audit:read',
+    'prospect:manage',
   ],
 };
 

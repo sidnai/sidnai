@@ -34,6 +34,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           </Link>
 
           <nav className="ml-auto flex items-center gap-1">
+            {can(user.role, 'prospect:manage') && (
+              <Link href="/prospects" className="btn btn-discret text-sm">
+                Demandes
+              </Link>
+            )}
             {can(user.role, 'admin:settings') && (
               <Link href="/admin" className="btn btn-discret text-sm">
                 Administration
