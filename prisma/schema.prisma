@@ -1121,9 +1121,117 @@ model Prospect {
   consentText          String
   status               ProspectStatus  @default(NOUVEAU)
   notes                String?
+  /// Rempli quand la demande est convertie en dossier client du CRM
+  customerId           String?
+  opportunityId        String?
+  convertiLe           DateTime?
   createdAt            DateTime        @default(now())
   updatedAt            DateTime        @updatedAt
 
   @@index([status, createdAt])
   @@index([codeZone])
+}
+
+// ============================ PROSPECTION (canal 1) ==========================
+// Rues et adresses issues du ciblage DPE × Filosofi (scripts/prospection).
+// Une adresse est une donnée personnelle : liste d'opposition obligatoire.
+
+enum ZoneStatut {
+  A_TRAITER
+  PLANIFIEE
+  DISTRIBUEE
+  EXCLUE
+}
+
+enum VagueCanal {
+  BOITAGE
+  COURRIER
+}
+
+enum VagueStatut {
+  BROUILLON
+  VALIDEE
+  DISTRIBUEE
+  CLOTUREE
+}
+
+/// Une rue ciblée (agrégat de maisons cibles), identifiée par son code zone,
+/// qui est aussi le paramètre ?z= du QR code.
+model ZoneProspection {
+  codeZone           String      @id
+  rangNational       Int
+  departement        String
+  commune            String
+  codePostal         String
+  rue                String
+  logements          Int
+  fioul              Int
+  gaz                Int
+  autresFossiles     Int
+  etiquetteG         Int
+  etiquetteF         Int
+  etiquetteE         Int
+  scoreMoyen         Float
+  potentiel          Float
+  /// Niveau de vie moyen du carreau INSEE, en euros (moyenne de carreau, pas un revenu de foyer)
+  niveauVieMoyen     Int?
+  partMenagesPauvres Float?
+  partProprietaires  Float?
+  statut             ZoneStatut  @default(A_TRAITER)
+  /// Courriers réellement distribués (si différent du nombre de maisons cibles)
+  envois             Int?
+  vagueId            String?
+  vague              Vague?      @relation(fields: [vagueId], references: [id], onDelete: SetNull)
+  distribueeLe       DateTime?
+  importeLe          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+  adresses           AdresseProspection[]
+
+  @@index([departement, potentiel])
+  @@index([statut, potentiel])
+  @@index([vagueId])
+}
+
+/// Une maison cible. `cle` = empreinte de l'adresse normalisée (dédoublonnage
+/// entre imports et contrôle de la liste d'opposition).
+model AdresseProspection {
+  id          String           @id @default(cuid())
+  cle         String           @unique
+  codeZone    String?
+  zone        ZoneProspection? @relation(fields: [codeZone], references: [codeZone], onDelete: SetNull)
+  departement String
+  adresse     String
+  codePostal  String
+  commune     String
+  energie     String
+  etiquette   String
+  dateDpe     DateTime?
+  score       Float
+  importeLe   DateTime         @default(now())
+
+  @@index([departement, score])
+  @@index([codeZone])
+}
+
+/// Liste d'opposition (RGPD art. 21). On ne garde que l'empreinte de
+/// l'adresse : elle suffit à l'écarter de tout import ou envoi futur.
+model OppositionAdresse {
+  cle       String   @id
+  motif     String?
+  createdAt DateTime @default(now())
+}
+
+/// Vague d'envoi : un lot de rues distribuées ensemble, suivi jusqu'au bilan.
+model Vague {
+  id           String      @id @default(cuid())
+  nom          String
+  canal        VagueCanal
+  statut       VagueStatut @default(BROUILLON)
+  prevueLe     DateTime?
+  distribueeLe DateTime?
+  notes        String?
+  createdById  String
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  zones        ZoneProspection[]
 }
