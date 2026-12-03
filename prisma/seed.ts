@@ -667,6 +667,7 @@ async function seedSettings() {
     { key: 'COMPANY_PHONE', label: 'Téléphone', category: 'ENTREPRISE', type: 'STRING', value: '', description: PARAM_REQUIS, requiresValidation: true },
     { key: 'COMPANY_EMAIL', label: 'E-mail', category: 'ENTREPRISE', type: 'STRING', value: '', description: PARAM_REQUIS, requiresValidation: true },
     { key: 'COMPANY_RGE_LABEL', label: 'Qualification RGE', category: 'ENTREPRISE', type: 'STRING', value: '', description: `${PARAM_REQUIS} — aucune qualification RGE n’est pré-remplie par le CRM.`, requiresValidation: true },
+    { key: 'PROSPECTION_URL_BASE', label: 'Adresse du simulateur imprimée dans les QR codes', category: 'PROSPECTION', type: 'STRING', value: '', description: 'Ex. : https://crm.votre-domaine.fr/eligibilite. Vide = adresse du serveur qui produit l’export.' },
     { key: 'COMPANY_INSURANCE', label: 'Assurance décennale', category: 'ENTREPRISE', type: 'STRING', value: '', description: PARAM_REQUIS, requiresValidation: true },
     { key: 'COMPANY_LOGO_PATH', label: 'Logo utilisé sur les documents PDF', category: 'ENTREPRISE', type: 'STRING', value: 'public/logo-devis.png', description: 'Chemin du fichier, relatif à la racine de l’application. Laisser vide pour n’afficher que la raison sociale.' },
     { key: 'VAT_RATE_BPS', label: 'Taux de TVA applicable (points de base)', category: 'DEVIS', type: 'STRING', value: '', description: `${PARAM_REQUIS} — TVA selon chantier, à faire valider (point BLOQUANT du cahier des charges §20).`, requiresValidation: true },

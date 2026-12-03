@@ -222,6 +222,28 @@ produit `zones-france.csv` (classement national), `adresses-france.csv` et
 Node ne passe par un proxy HTTP que si `NODE_USE_ENV_PROXY=1` est défini
 (Node ≥ 22.21). Le script le définit lui-même.
 
+## 8. Tout centraliser dans le CRM (module Prospection)
+
+```bash
+npx tsx scripts/prospection/importer-crm.mts --dossier prospection-data/france
+```
+
+L'import charge `zones-france.csv` (rues) et `adresses-france.csv` (maisons)
+dans la base du CRM. On peut le relancer : les indicateurs des rues sont mis à
+jour, leur statut et leur vague sont conservés, et les adresses de la liste
+d'opposition sont écartées. Comptez environ 1 min 15 pour la France entière.
+
+| Écran | Rôle |
+|---|---|
+| `/prospection` | Tableau de bord : rues, adresses, vagues, demandes, résultats par département |
+| `/prospection/zones` | Rues filtrables (département, statut, score), constitution des vagues |
+| `/prospection/vagues` | Vagues d'envoi (boîtage ou courrier), exports pour l'imprimeur, bilan |
+| `/prospects` | Demandes du simulateur, notes, conversion en dossier client |
+| `/prospection/opposition` | Liste d'opposition : seule l'empreinte de l'adresse est gardée |
+
+L'adresse imprimée dans les QR codes se règle dans Administration → Paramètres
+(`PROSPECTION_URL_BASE`). Chaque export d'adresses est inscrit au journal.
+
 ---
 
 ## 5. Fichiers
@@ -239,3 +261,4 @@ Node ne passe par un proxy HTTP que si `NODE_USE_ENV_PROXY=1` est défini
 | `scripts/prospection/campagne-france.sh` · `fusionner.mts` | Traitement national et consolidation |
 | `src/lib/prospection/eligibilite.ts` · `src/app/eligibilite/` | Simulateur public |
 | `src/app/(app)/prospects/` · `src/app/api/prospects/retours/` | Suivi des demandes, export des retours |
+| `scripts/prospection/importer-crm.mts` · `src/lib/prospection/crm.ts` · `src/app/(app)/prospection/` | Module Prospection du CRM |
