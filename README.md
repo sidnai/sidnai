@@ -120,6 +120,7 @@ le paramètre `COMPANY_LOGO_PATH` vers un autre fichier depuis l'administration.
 | [`docs/01-matrice-exigences.md`](docs/01-matrice-exigences.md) | Exigence → implémentation → donnée disponible → donnée à valider |
 | [`docs/02-points-bloquants.md`](docs/02-points-bloquants.md) | Points bloquants, contradictions relevées, arbitrages |
 | [`docs/03-architecture.md`](docs/03-architecture.md) | Stack, modèle de données, sécurité, mode hors connexion |
+| [`docs/prospection/canal-1-ciblage-dpe.md`](docs/prospection/canal-1-ciblage-dpe.md) | Prospection : ciblage des rues par open data DPE × revenus INSEE, courriers, conformité |
 
 ---
 

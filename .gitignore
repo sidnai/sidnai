@@ -13,3 +13,6 @@ storage/
 coverage/
 .DS_Store
 npm-debug.log*
+
+# Données de prospection (adresses = données personnelles)
+prospection-data/
