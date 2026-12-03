@@ -56,3 +56,36 @@ export function bilanVague(
   const taux = (n: number) => (envois > 0 ? Math.round((n / envois) * 10000) / 100 : null);
   return { envois, reponses, qualifies, signes, tauxReponse: taux(reponses), tauxSignature: taux(signes) };
 }
+
+/**
+ * Base de l'URL du QR code : paramètre PROSPECTION_URL_BASE s'il est
+ * renseigné, sinon le simulateur public du serveur qui produit l'export.
+ */
+export function baseUrlQr(parametre: string | null | undefined, origine: string): string {
+  const p = parametre?.trim();
+  if (p) return p;
+  return `${origine.replace(/\/+$/, '')}/eligibilite`;
+}
+
+export type StatutVague = 'BROUILLON' | 'VALIDEE' | 'DISTRIBUEE' | 'CLOTUREE';
+
+const TRANSITIONS_VAGUE: Record<StatutVague, readonly StatutVague[]> = {
+  BROUILLON: ['VALIDEE'],
+  VALIDEE: ['BROUILLON', 'DISTRIBUEE'],
+  DISTRIBUEE: ['CLOTUREE'],
+  CLOTUREE: [],
+};
+
+/** Statuts atteignables depuis le statut courant d'une vague. */
+export function statutsSuivantsVague(statut: StatutVague): readonly StatutVague[] {
+  return TRANSITIONS_VAGUE[statut];
+}
+
+export function transitionVagueAutorisee(de: StatutVague, vers: StatutVague): boolean {
+  return TRANSITIONS_VAGUE[de].includes(vers);
+}
+
+/** Une vague reste modifiable (ajout / retrait de rues) tant qu'elle n'est pas distribuée. */
+export function vagueModifiable(statut: StatutVague): boolean {
+  return statut === 'BROUILLON' || statut === 'VALIDEE';
+}

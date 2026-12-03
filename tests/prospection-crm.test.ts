@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bilanVague, cleAdresse, normaliserAdresse, urlQr } from '@/lib/prospection/crm';
+import { baseUrlQr, bilanVague, cleAdresse, normaliserAdresse, transitionVagueAutorisee, urlQr, vagueModifiable } from '@/lib/prospection/crm';
 
 describe('module Prospection du CRM', () => {
   it('normalise les adresses avant empreinte', () => {
@@ -36,5 +36,19 @@ describe('module Prospection du CRM', () => {
       tauxSignature: 1,
     });
     expect(bilanVague([], demandes).tauxReponse).toBeNull();
+  });
+
+  it('choisit la base de l’URL du QR code', () => {
+    expect(baseUrlQr(' https://crm.exemple.fr/eligibilite ', 'http://localhost:3000')).toBe('https://crm.exemple.fr/eligibilite');
+    expect(baseUrlQr('', 'http://localhost:3000/')).toBe('http://localhost:3000/eligibilite');
+  });
+
+  it('encadre le cycle de vie d’une vague', () => {
+    expect(transitionVagueAutorisee('BROUILLON', 'VALIDEE')).toBe(true);
+    expect(transitionVagueAutorisee('BROUILLON', 'DISTRIBUEE')).toBe(false);
+    expect(transitionVagueAutorisee('VALIDEE', 'BROUILLON')).toBe(true);
+    expect(transitionVagueAutorisee('CLOTUREE', 'BROUILLON')).toBe(false);
+    expect(vagueModifiable('VALIDEE')).toBe(true);
+    expect(vagueModifiable('DISTRIBUEE')).toBe(false);
   });
 });
