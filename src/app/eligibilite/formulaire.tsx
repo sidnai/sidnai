@@ -2,6 +2,7 @@
 
 import { useActionState } from 'react';
 import { useFormStatus } from 'react-dom';
+import type { CanalLead } from '@prisma/client';
 import { ChoixGroupe } from '@/components/ui';
 import { simuler, type EtatSimulateur } from './actions';
 
@@ -12,16 +13,32 @@ const LIBELLES: Record<string, string> = {
   ROSE: 'Rose — revenus supérieurs',
 };
 
-function Bouton() {
+function Bouton({ titre }: { titre: string }) {
   const { pending } = useFormStatus();
   return (
     <button type="submit" className="btn btn-principal btn-large w-full" disabled={pending}>
-      {pending ? 'Vérification…' : 'Vérifier mon éligibilité'}
+      {pending ? 'Vérification…' : titre}
     </button>
   );
 }
 
-export function FormulaireSimulateur({ codeZone, consentement }: { codeZone: string; consentement: string }) {
+export interface ProprietesSimulateur {
+  codeZone: string;
+  consentement: string;
+  /** Canal imposé par la page (ex. THERMOGRAPHIE) ; sinon déduit côté serveur. */
+  canal?: CanalLead;
+  /** Code partenaire lu dans ?p= ; vérifié côté serveur (partenaire actif). */
+  codePartenaire?: string;
+  titreBouton?: string;
+}
+
+export function FormulaireSimulateur({
+  codeZone,
+  consentement,
+  canal,
+  codePartenaire,
+  titreBouton = 'Vérifier mon éligibilité',
+}: ProprietesSimulateur) {
   const [etat, action] = useActionState<EtatSimulateur, FormData>(simuler, {});
   const r = etat.resultat;
 
@@ -67,6 +84,8 @@ export function FormulaireSimulateur({ codeZone, consentement }: { codeZone: str
   return (
     <form action={action} className="space-y-5">
       <input type="hidden" name="codeZone" value={codeZone} />
+      <input type="hidden" name="canal" value={canal ?? ''} />
+      <input type="hidden" name="p" value={codePartenaire ?? ''} />
       <input type="text" name="site" tabIndex={-1} autoComplete="off" className="hidden" aria-hidden="true" />
 
       <fieldset className="space-y-2">
@@ -141,7 +160,7 @@ export function FormulaireSimulateur({ codeZone, consentement }: { codeZone: str
         </div>
       )}
 
-      <Bouton />
+      <Bouton titre={titreBouton} />
     </form>
   );
 }

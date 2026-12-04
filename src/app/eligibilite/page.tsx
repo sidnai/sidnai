@@ -2,22 +2,29 @@ import Image from 'next/image';
 import { loadSettings, settingString } from '@/lib/server/settings';
 import { TEXTE_CONSENTEMENT } from './consentement';
 import { FormulaireSimulateur } from './formulaire';
+import { BandeauPartenaire } from './bandeau';
+import { partenaireActifParCode } from './partenaire';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Pompe à chaleur : vérifiez votre éligibilité — Groupe FOURIER' };
 
 /**
- * Simulateur public d'éligibilité — destination du QR code du canal 1.
- * Page sans authentification : elle n'affiche aucune donnée existante.
+ * Simulateur public d'éligibilité — destination du QR code du canal 1 (?z=)
+ * et des liens partenaires des canaux 3 à 7 et du parrainage (?p=).
+ * Page sans authentification : elle n'affiche aucune donnée existante, hormis
+ * le nom d'un partenaire actif dont le code figure dans le lien.
  */
 export default async function PageEligibilite({
   searchParams,
 }: {
-  searchParams: Promise<{ z?: string }>;
+  searchParams: Promise<{ z?: string; p?: string }>;
 }) {
-  const { z } = await searchParams;
+  const { z, p } = await searchParams;
   const codeZone = /^[A-Z0-9-]{1,40}$/i.test(z ?? '') ? z! : '';
-  const settings = await loadSettings().catch(() => new Map<string, string>());
+  const [settings, partenaire] = await Promise.all([
+    loadSettings().catch(() => new Map<string, string>()),
+    partenaireActifParCode(typeof p === 'string' ? p : null).catch(() => null),
+  ]);
   const raison = settingString(settings, 'COMPANY_NAME') ?? 'Groupe FOURIER';
   const siret = settingString(settings, 'COMPANY_SIRET');
   const rge = settingString(settings, 'COMPANY_RGE_LABEL');
@@ -28,6 +35,7 @@ export default async function PageEligibilite({
         <div className="mb-6 flex justify-center">
           <Image src="/logo-groupe-fourier.png" alt={raison} width={1303} height={384} priority className="h-10 w-auto" />
         </div>
+        {partenaire && <BandeauPartenaire nom={partenaire.nom} type={partenaire.type} raison={raison} />}
         <h1 className="text-center text-2xl font-bold text-encre-900">
           Remplacer votre chaudière par une pompe à chaleur
         </h1>
@@ -37,7 +45,11 @@ export default async function PageEligibilite({
         </p>
 
         <div className="carte mt-6 p-5">
-          <FormulaireSimulateur codeZone={codeZone} consentement={TEXTE_CONSENTEMENT} />
+          <FormulaireSimulateur
+            codeZone={codeZone}
+            consentement={TEXTE_CONSENTEMENT}
+            codePartenaire={partenaire?.code}
+          />
         </div>
 
         <footer className="mt-6 space-y-1 text-center text-xs leading-relaxed text-encre-500">

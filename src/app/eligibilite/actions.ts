@@ -5,8 +5,11 @@ import { prisma } from '@/lib/db';
 import { departementDepuisCodePostal, estIleDeFrance } from '@/lib/geo';
 import { eurosToCents } from '@/lib/money';
 import { evaluerSimulateur, type Verdict } from '@/lib/prospection/eligibilite';
+import { calculerPriorite, echeanceRappel } from '@/lib/prospection/priorite';
+import { resoudreCanal } from '@/lib/prospection/partenaires';
 import { loadAidScheme } from '@/lib/server/snapshots';
 import { TEXTE_CONSENTEMENT } from './consentement';
+import { partenaireActifParCode } from './partenaire';
 
 export interface EtatSimulateur {
   erreur?: string;
@@ -15,6 +18,10 @@ export interface EtatSimulateur {
 
 const schema = z.object({
   codeZone: z.string().trim().max(40).regex(/^[A-Z0-9-]*$/i).optional(),
+  /** Canal imposé par la page (champ caché) ; ignoré s'il n'est pas valide. */
+  canal: z.string().trim().max(40).optional(),
+  /** Code partenaire (?p=) ; ignoré s'il est inconnu ou inactif. */
+  p: z.string().trim().max(40).optional(),
   codePostal: z.string().trim().regex(/^\d{5}$/, 'Code postal à 5 chiffres.'),
   peopleCount: z.coerce.number().int().min(1, 'Nombre de personnes invalide.').max(20),
   rfr: z.string().trim().min(1, 'Indiquez le revenu fiscal de référence.'),
@@ -71,9 +78,20 @@ export async function simuler(_prev: EtatSimulateur, formData: FormData): Promis
   // la cible ou mérite une étude. Le RFR déclaré n'est jamais conservé.
   const rappel = veutRappel && res.verdict !== 'HORS_CIBLE';
   if (rappel) {
+    const partenaire = await partenaireActifParCode(d.p);
+    const canal = resoudreCanal({
+      canalChamp: d.canal,
+      typePartenaire: partenaire?.type ?? null,
+      codeZone: d.codeZone || null,
+    });
+    const maintenant = new Date();
     await prisma.prospect.create({
       data: {
         codeZone: d.codeZone || null,
+        canal,
+        partenaireId: partenaire?.id ?? null,
+        priorite: calculerPriorite({ profil: res.profil, chauffage: d.chauffage, verdict: res.verdict, canal }),
+        rappelAvant: echeanceRappel(maintenant),
         nom: d.nom!,
         telephone: d.telephone!,
         email: d.email || null,
@@ -85,7 +103,7 @@ export async function simuler(_prev: EtatSimulateur, formData: FormData): Promis
         maison: d.maison === 'OUI',
         existingHeating: d.chauffage,
         profilEstime: res.profil,
-        consentGivenAt: new Date(),
+        consentGivenAt: maintenant,
         consentText: TEXTE_CONSENTEMENT,
       },
     });
