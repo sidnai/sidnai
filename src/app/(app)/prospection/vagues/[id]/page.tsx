@@ -6,6 +6,8 @@ import { assertCan } from '@/lib/auth/rbac';
 import { bilanVague, statutsSuivantsVague, vagueModifiable } from '@/lib/prospection/crm';
 import { Carte, LigneInfo, Vide } from '@/components/ui';
 import { changerStatutVague, retirerZoneDeVague, supprimerVague } from '../../actions';
+import { retirerAcheteursDeVague } from '../../acheteurs/actions';
+import { codeQrAcheteurs } from '@/lib/prospection/dvf';
 import { CANAL_VAGUE, EnTete, STATUT_VAGUE, SousNavigation, nf, taux } from '../../commun';
 
 export const dynamic = 'force-dynamic';
@@ -44,6 +46,16 @@ export default async function PageVague({ params }: { params: Promise<{ id: stri
   if (!vague) notFound();
 
   const codes = vague.zones.map((z) => z.codeZone);
+  const [directes, nbDirectes, demandesDirectes] = await Promise.all([
+    prisma.adresseProspection.findMany({
+      where: { vagueId: id },
+      orderBy: [{ score: 'desc' }, { id: 'asc' }],
+      take: 50,
+      select: { id: true, adresse: true, dateAchat: true, etiquette: true, score: true },
+    }),
+    prisma.adresseProspection.count({ where: { vagueId: id } }),
+    prisma.prospect.count({ where: { codeZone: codeQrAcheteurs(id) } }),
+  ]);
   const [demandes, nbAdresses] = await Promise.all([
     codes.length
       ? prisma.prospect.findMany({ where: { codeZone: { in: codes } }, select: { codeZone: true, status: true } })
@@ -85,7 +97,7 @@ export default async function PageVague({ params }: { params: Promise<{ id: stri
                   <button
                     type="submit"
                     className={`btn text-sm ${st === 'BROUILLON' ? 'btn-discret' : 'btn-principal'}`}
-                    disabled={st !== 'BROUILLON' && vague.zones.length === 0}
+                    disabled={st !== 'BROUILLON' && vague.zones.length === 0 && nbDirectes === 0}
                   >
                     {ACTION_STATUT[st]}
                   </button>
@@ -194,6 +206,75 @@ export default async function PageVague({ params }: { params: Promise<{ id: stri
             </table>
             <p className="mt-2 text-xs text-encre-500">* nombre de maisons cibles, faute d’envois déclarés sur la fiche de la rue.</p>
           </div>
+        )}
+      </Carte>
+
+      <Carte
+        titre={`Adresses affectées directement (canal 2) : ${nf(nbDirectes)}`}
+        action={
+          modifiable && vague.canal === 'COURRIER' ? (
+            <Link href="/prospection/acheteurs?affectation=LIBRES" className="text-sm font-semibold text-encre-700 underline">
+              Ajouter des acheteurs récents
+            </Link>
+          ) : undefined
+        }
+      >
+        {nbDirectes === 0 ? (
+          <p className="text-sm text-encre-500">Aucune adresse affectée directement à cette vague.</p>
+        ) : (
+          <>
+            <p className="text-sm text-encre-700">
+              Incluses dans l’export « Adresses (courrier adressé) », QR code {codeQrAcheteurs(vague.id)} ·{' '}
+              {nf(demandesDirectes)} demande(s) reçue(s) avec ce code.
+            </p>
+            <div className="mt-2 overflow-x-auto">
+              <table className="w-full min-w-[36rem] text-left text-sm">
+                <thead className="text-xs text-encre-500">
+                  <tr>
+                    <th className="py-1 pr-3">Adresse</th>
+                    <th className="py-1 pr-3">Achat</th>
+                    <th className="py-1 pr-3">Étiquette</th>
+                    <th className="py-1 pr-3 text-right">Score</th>
+                    {modifiable && <th className="py-1" />}
+                  </tr>
+                </thead>
+                <tbody>
+                  {directes.map((a) => (
+                    <tr key={a.id} className="border-t border-encre-100">
+                      <td className="py-1.5 pr-3">{a.adresse}</td>
+                      <td className="py-1.5 pr-3">{a.dateAchat ? a.dateAchat.toLocaleDateString('fr-FR', { timeZone: 'UTC' }) : '—'}</td>
+                      <td className="py-1.5 pr-3">{a.etiquette}</td>
+                      <td className="py-1.5 pr-3 text-right">{nf(a.score, 1)}</td>
+                      {modifiable && (
+                        <td className="py-1.5 text-right">
+                          <form action={retirerAcheteursDeVague}>
+                            <input type="hidden" name="vagueId" value={vague.id} />
+                            <input type="hidden" name="id" value={a.id} />
+                            <button type="submit" className="btn btn-discret text-xs">
+                              Retirer
+                            </button>
+                          </form>
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {nbDirectes > directes.length && (
+              <p className="mt-2 text-xs text-encre-500">
+                {nf(directes.length)} premières affichées sur {nf(nbDirectes)} (par score décroissant).
+              </p>
+            )}
+            {modifiable && (
+              <form action={retirerAcheteursDeVague} className="mt-3">
+                <input type="hidden" name="vagueId" value={vague.id} />
+                <button type="submit" className="btn btn-discret text-sm">
+                  Retirer les {nf(nbDirectes)} adresses de la vague
+                </button>
+              </form>
+            )}
+          </>
         )}
       </Carte>
 

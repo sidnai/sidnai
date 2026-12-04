@@ -5,14 +5,18 @@ import { can } from '@/lib/auth/rbac';
 import { audit } from '@/lib/server/audit';
 import { urlQr } from '@/lib/prospection/crm';
 import { versCsv } from '@/lib/prospection/csv';
+import { codeQrAcheteurs } from '@/lib/prospection/dvf';
 import { baseQr, reponseCsv, slug } from '../../../commun';
 
 const LOT = 5000;
 
 /**
- * Adresses des rues d'une vague (courrier adressé). Traitement de données
- * personnelles : journalisé, et toute adresse de la liste d'opposition est
- * écartée au moment de l'export.
+ * Adresses d'une vague (courrier adressé) : adresses des rues de la vague
+ * (canal 1) ET adresses affectées directement à la vague (canal 2, vagueId),
+ * chacune une seule fois. Traitement de données personnelles : journalisé, et
+ * toute adresse de la liste d'opposition est écartée au moment de l'export.
+ * Le QR code d'une adresse affectée directement porte le code de la vague
+ * (DVF-<id>), celui d'une adresse de rue le code de sa rue.
  */
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const user = await getSessionUser();
@@ -25,10 +29,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
 
   const base = await baseQr(request);
   const adresses = await prisma.adresseProspection.findMany({
-    where: { zone: { vagueId: id } },
+    where: { OR: [{ zone: { vagueId: id } }, { vagueId: id }] },
     orderBy: [{ codePostal: 'asc' }, { commune: 'asc' }, { adresse: 'asc' }],
-    select: { cle: true, adresse: true, codePostal: true, commune: true, codeZone: true },
+    select: { cle: true, adresse: true, codePostal: true, commune: true, codeZone: true, zone: { select: { vagueId: true } } },
   });
+  const codeDirect = codeQrAcheteurs(id);
 
   const opposees = new Set<string>();
   for (let i = 0; i < adresses.length; i += LOT) {
@@ -39,13 +44,16 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
 
   const lignes = adresses
     .filter((a) => !opposees.has(a.cle))
-    .map((a) => ({
-      adresse: a.adresse,
-      codePostal: a.codePostal,
-      commune: a.commune,
-      codeZone: a.codeZone,
-      url_qr: a.codeZone ? urlQr(base, a.codeZone) : null,
-    }));
+    .map((a) => {
+      const code = a.codeZone && a.zone?.vagueId === id ? a.codeZone : codeDirect;
+      return {
+        adresse: a.adresse,
+        codePostal: a.codePostal,
+        commune: a.commune,
+        codeZone: code,
+        url_qr: urlQr(base, code),
+      };
+    });
   const csv = versCsv(lignes, ['adresse', 'codePostal', 'commune', 'codeZone', 'url_qr']);
 
   await audit({
@@ -53,7 +61,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     action: 'PROSPECTION_EXPORT_ADRESSES',
     entity: 'Vague',
     entityId: id,
-    after: { adresses: lignes.length, ecarteesOpposition: opposees.size },
+    after: { adresses: lignes.length, directes: lignes.filter((l) => l.codeZone === codeDirect).length, ecarteesOpposition: opposees.size },
   });
   return reponseCsv(csv, `adresses-${slug(vague.nom)}.csv`);
 }

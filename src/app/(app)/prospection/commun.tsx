@@ -41,6 +41,7 @@ const ONGLETS = [
   ['/prospection', 'Tableau de bord'],
   ['/prospection/zones', 'Rues'],
   ['/prospection/vagues', 'Vagues'],
+  ['/prospection/acheteurs', 'Acheteurs récents'],
   ['/prospects', 'Demandes'],
   ['/prospection/opposition', 'Opposition'],
 ] as const;
