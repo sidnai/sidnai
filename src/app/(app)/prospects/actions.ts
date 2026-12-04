@@ -59,8 +59,9 @@ export async function enregistrerNotesProspect(formData: FormData): Promise<void
     action: 'PROSPECT_NOTES',
     entity: 'Prospect',
     entityId: id,
-    before: { notes: avant.notes },
-    after: { notes: texte },
+    // Pas le contenu des notes dans le journal : il survivrait à une opposition.
+    before: { longueur: avant.notes?.length ?? 0 },
+    after: { longueur: texte?.length ?? 0 },
   });
   revalidatePath('/prospects');
 }

@@ -1,6 +1,6 @@
 import Image from 'next/image';
 import { loadSettings, settingString } from '@/lib/server/settings';
-import { TEXTE_CONSENTEMENT } from './consentement';
+import { MENTION_CONSENTEMENT_THERMOGRAPHIE, TEXTE_CONSENTEMENT } from './consentement';
 import { FormulaireSimulateur } from './formulaire';
 import { BandeauPartenaire } from './bandeau';
 import { partenaireActifParCode } from './partenaire';
@@ -52,6 +52,7 @@ export default async function PageEligibilite({
           <FormulaireSimulateur
             codeZone={codeZone}
             consentement={TEXTE_CONSENTEMENT}
+            mentionConsentement={canal === 'THERMOGRAPHIE' ? MENTION_CONSENTEMENT_THERMOGRAPHIE : undefined}
             canal={canal}
             codePartenaire={partenaire?.code}
           />

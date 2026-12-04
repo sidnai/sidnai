@@ -2,7 +2,8 @@ import { notFound } from 'next/navigation';
 import QRCode from 'qrcode';
 import { prisma } from '@/lib/db';
 import { requireUser } from '@/lib/auth/session';
-import { assertCan } from '@/lib/auth/rbac';
+import { assertCan, opportunityScope } from '@/lib/auth/rbac';
+import { getCrmSettings } from '@/lib/server/settings';
 import { Carte, LigneInfo } from '@/components/ui';
 import { LIBELLE_TYPE, urlPartenaire } from '@/lib/prospection/partenaires';
 import { statsDemandesPar } from '@/lib/server/stats-demandes';
@@ -31,8 +32,13 @@ export default async function PagePartenaire({
     // Signées : statut SIGNE ou opportunité liée signée (une seule requête agrégée).
     statsDemandesPar('partenaireId', { partenaireIds: [id] }),
     partenaire.customerId
-      ? prisma.customer.findUnique({
-          where: { id: partenaire.customerId },
+      ? prisma.customer.findFirst({
+          // Même cloisonnement que la recherche de parrains : un commercial ne
+          // voit que ses propres clients quand le cloisonnement est actif.
+          where: {
+            id: partenaire.customerId,
+            ...opportunityScope(user.role, user.id, (await getCrmSettings()).enforceOwnerScope),
+          },
           select: { firstName: true, lastName: true, postalCode: true, city: true },
         })
       : Promise.resolve(null),

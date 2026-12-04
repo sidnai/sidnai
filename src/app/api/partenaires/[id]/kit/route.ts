@@ -8,6 +8,7 @@ import { can } from '@/lib/auth/rbac';
 import { audit } from '@/lib/server/audit';
 import { loadSettings, settingString } from '@/lib/server/settings';
 import { baseUrlQr } from '@/lib/prospection/crm';
+import { origineRequete } from '@/app/(app)/partenaires/commun';
 import { ouACompleter, texteKit, urlPartenaire } from '@/lib/prospection/partenaires';
 import { chargerLogo } from '@/lib/pdf/logo';
 import { assainirPourPdf } from '@/lib/pdf/texte';
@@ -23,7 +24,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   if (!partenaire) return new NextResponse('Introuvable', { status: 404 });
 
   const settings = await loadSettings();
-  const base = baseUrlQr(settingString(settings, 'PROSPECTION_URL_BASE'), new URL(request.url).origin);
+  const base = baseUrlQr(settingString(settings, 'PROSPECTION_URL_BASE'), await origineRequete());
   const lien = urlPartenaire(base, partenaire.code);
   const qr = await QRCode.toBuffer(lien, { type: 'png', margin: 1, width: 480, errorCorrectionLevel: 'M' });
   const textes = texteKit(partenaire.type);

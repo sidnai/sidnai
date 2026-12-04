@@ -45,15 +45,17 @@ export function estDoublonRecent(precedente: Date | null | undefined, maintenant
 }
 
 /**
- * Adresse IP du client depuis l'en-tête x-forwarded-for (première adresse de
- * la liste, ajoutée par le proxy le plus proche du client), à défaut
- * x-real-ip. Renvoie « inconnue » si rien n'est exploitable.
+ * Adresse IP du client. Les premières entrées de x-forwarded-for sont
+ * fournies par le client lui-même et donc falsifiables : on retient x-real-ip
+ * (posé par le proxy frontal) ou, à défaut, la DERNIÈRE entrée de
+ * x-forwarded-for, ajoutée par le proxy de confiance le plus proche du
+ * serveur. Renvoie « inconnue » si rien n'est exploitable.
  */
 export function ipDepuisEnTetes(xForwardedFor: string | null | undefined, xRealIp?: string | null): string {
-  const premiere = xForwardedFor?.split(',')[0]?.trim();
-  if (premiere) return premiere.slice(0, 64);
   const reelle = xRealIp?.trim();
-  return reelle ? reelle.slice(0, 64) : 'inconnue';
+  if (reelle) return reelle.slice(0, 64);
+  const derniere = xForwardedFor?.split(',').map((x) => x.trim()).filter(Boolean).pop();
+  return derniere ? derniere.slice(0, 64) : 'inconnue';
 }
 
 export interface Limiteur {

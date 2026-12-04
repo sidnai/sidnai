@@ -123,7 +123,7 @@ export default async function TableauProspection() {
         <Chiffre
           libelle="Demandes reçues"
           valeur={nf(totalDemandes)}
-          detail={`${nf(demandes('QUALIFIE', 'SIGNE'))} qualifiées · ${nf(demandes('SIGNE'))} signées`}
+          detail={`${nf(totalCanaux.qualifiees)} qualifiées · ${nf(totalCanaux.signees)} signées`}
         />
       </div>
 

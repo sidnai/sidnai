@@ -83,7 +83,6 @@ const schema = z.object({
 export async function simuler(_prev: EtatSimulateur, formData: FormData): Promise<EtatSimulateur> {
   const enTetes = await headers();
   const ip = ipDepuisEnTetes(enTetes.get('x-forwarded-for'), enTetes.get('x-real-ip'));
-  if (!limiteur.autoriser(ip)) return { erreur: MESSAGE_TROP_DE_DEMANDES };
 
   const parsed = schema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { erreur: parsed.error.issues[0]?.message ?? 'Formulaire incomplet.' };
@@ -116,10 +115,14 @@ export async function simuler(_prev: EtatSimulateur, formData: FormData): Promis
   );
 
   const veutRappel = !!(d.telephone && d.nom);
+  // Seules les demandes de rappel (avec coordonnées) consomment le quota : une
+  // simple simulation ne crée rien et ne doit pas bloquer un réseau partagé
+  // (CSE, association) derrière une seule adresse IP.
+  if (veutRappel && !limiteur.autoriser(ip)) return { erreur: MESSAGE_TROP_DE_DEMANDES };
   if (veutRappel && !d.consentement) {
     return { erreur: 'Cochez la case d’accord pour que nous puissions vous rappeler.' };
   }
-  if (veutRappel && !/^(\+33|0)[1-9](\s?\d{2}){4}$/.test(d.telephone!.replace(/[.\-]/g, ' ').replace(/\s+/g, ' '))) {
+  if (veutRappel && !/^0[1-9]\d{8}$/.test(normaliserTelephone(d.telephone) ?? '')) {
     return { erreur: 'Numéro de téléphone invalide.' };
   }
 

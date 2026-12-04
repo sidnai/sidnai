@@ -139,3 +139,12 @@ Fait à [_____], le [_____], en deux exemplaires.
 | Pour l’Entreprise | Pour le Partenaire |
 |---|---|
 | [Nom, qualité, signature] | [Nom, qualité, signature] |
+
+## Règle de priorité du canal
+
+Le canal d'une demande est choisi dans cet ordre : la page publique qui le fixe
+(seulement `/thermographie` et le widget presse, liste blanche vérifiée côté
+serveur), puis le type du partenaire (`?p=`), puis le code zone du courrier
+(`?z=`), sinon « Site ». Une demande faite sur `/thermographie?p=CODE` compte
+donc en Thermographie, mais garde le partenaire : ses statistiques et sa
+commission restent rattachées à ce partenaire.

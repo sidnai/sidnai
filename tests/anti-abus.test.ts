@@ -39,7 +39,8 @@ describe('doublons sur 30 jours', () => {
 
 describe('ipDepuisEnTetes', () => {
   it('prend la première adresse de x-forwarded-for', () => {
-    expect(ipDepuisEnTetes('203.0.113.7, 10.0.0.1')).toBe('203.0.113.7');
+    expect(ipDepuisEnTetes('203.0.113.7, 10.0.0.1')).toBe('10.0.0.1'); // première entrée falsifiable : on prend celle du proxy
+    expect(ipDepuisEnTetes('1.2.3.4, 10.0.0.1', '198.51.100.9')).toBe('198.51.100.9');
     expect(ipDepuisEnTetes(' 2001:db8::1 ')).toBe('2001:db8::1');
   });
   it('repli sur x-real-ip, sinon « inconnue »', () => {
