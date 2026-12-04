@@ -7,6 +7,7 @@ import { Carte, Vide } from '@/components/ui';
 import { changerStatutProspect, enregistrerNotesProspect } from './actions';
 import { FILTRES_STATUT, decouperNom, estConvertible, lireFiltreStatut } from './conversion';
 import { FormulaireConversion } from './formulaire-conversion';
+import { CANAUX, LIBELLE_CANAL, estCanal, estEnRetard } from '@/lib/prospection/priorite';
 
 export const metadata = { title: 'Demandes entrantes — CRM Groupe FOURIER' };
 export const dynamic = 'force-dynamic';
@@ -41,7 +42,7 @@ const CHAUFFAGE: Record<string, string> = {
   AUCUN: '—',
 };
 
-type Params = { statut?: string; dep?: string; q?: string; page?: string };
+type Params = { statut?: string; dep?: string; q?: string; canal?: string; partenaire?: string; page?: string };
 
 function lienFiltre(params: Params, modif: Partial<Params>): string {
   const p = { ...params, ...modif };
@@ -49,6 +50,8 @@ function lienFiltre(params: Params, modif: Partial<Params>): string {
   if (p.statut && p.statut !== 'a_traiter') qs.set('statut', p.statut);
   if (p.dep) qs.set('dep', p.dep);
   if (p.q) qs.set('q', p.q);
+  if (p.canal) qs.set('canal', p.canal);
+  if (p.partenaire) qs.set('partenaire', p.partenaire);
   if (p.page && p.page !== '1') qs.set('page', p.page);
   const s = qs.toString();
   return s ? `/prospects?${s}` : '/prospects';
@@ -63,12 +66,17 @@ export default async function PageProspects({ searchParams }: { searchParams: Pr
   const filtre = lireFiltreStatut(params.statut);
   const dep = params.dep?.trim() || undefined;
   const q = params.q?.trim() || undefined;
+  const canal = estCanal(params.canal) ? params.canal : undefined;
+  const partenaireId = /^[a-z0-9]{1,40}$/i.test(params.partenaire ?? '') ? params.partenaire : undefined;
+  const maintenant = new Date();
   const page = Math.max(1, Number.parseInt(params.page ?? '1', 10) || 1);
 
   const statuts = FILTRES_STATUT[filtre].statuts;
   const where: Prisma.ProspectWhereInput = {
     ...(statuts ? { status: { in: [...statuts] } } : {}),
     ...(dep ? { department: dep } : {}),
+    ...(canal ? { canal } : {}),
+    ...(partenaireId ? { partenaireId } : {}),
     ...(q
       ? {
           OR: [
@@ -80,16 +88,20 @@ export default async function PageProspects({ searchParams }: { searchParams: Pr
       : {}),
   };
 
-  const [prospects, total, aTraiter, departements] = await Promise.all([
+  const [prospects, total, aTraiter, enRetard, departements, partenaires] = await Promise.all([
     prisma.prospect.findMany({
       where,
-      orderBy: { createdAt: 'desc' },
+      // Priorité décroissante, puis la plus ancienne demande d'abord.
+      orderBy: [{ priorite: 'desc' }, { createdAt: 'asc' }],
       skip: (page - 1) * PAR_PAGE,
       take: PAR_PAGE,
+      include: { partenaire: { select: { id: true, nom: true, code: true } } },
     }),
     prisma.prospect.count({ where }),
     prisma.prospect.count({ where: { status: { in: ['NOUVEAU', 'RAPPELE'] } } }),
+    prisma.prospect.count({ where: { status: 'NOUVEAU', rappelAvant: { lt: maintenant } } }),
     prisma.prospect.findMany({ distinct: ['department'], select: { department: true }, orderBy: { department: 'asc' } }),
+    prisma.partenaire.findMany({ select: { id: true, nom: true, code: true }, orderBy: { nom: 'asc' } }),
   ]);
 
   const codes = [...new Set(prospects.map((p) => p.codeZone).filter((c): c is string => !!c))];
@@ -117,7 +129,15 @@ export default async function PageProspects({ searchParams }: { searchParams: Pr
         <div>
           <h1 className="text-xl font-bold text-encre-900">Demandes entrantes</h1>
           <p className="text-sm text-encre-500">
-            Simulateur d’éligibilité (QR code des courriers) · {aTraiter} à traiter
+            Tous canaux · {aTraiter} à traiter ·{' '}
+            {enRetard > 0 ? (
+              <span className="font-semibold text-rubis-700" data-testid="compteur-retard">
+                {enRetard} en retard
+              </span>
+            ) : (
+              <span data-testid="compteur-retard">0 en retard</span>
+            )}{' '}
+            (rappel promis sous 48 h ouvrées)
           </p>
         </div>
         <a href="/api/prospects/retours" className="btn btn-secondaire text-sm">
@@ -151,6 +171,28 @@ export default async function PageProspects({ searchParams }: { searchParams: Pr
             ))}
           </select>
         </label>
+        <label className="block">
+          <span className="etiquette">Canal</span>
+          <select name="canal" defaultValue={canal ?? ''} className="champ w-auto">
+            <option value="">Tous</option>
+            {CANAUX.map((c) => (
+              <option key={c} value={c}>
+                {LIBELLE_CANAL[c]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="block">
+          <span className="etiquette">Partenaire</span>
+          <select name="partenaire" defaultValue={partenaireId ?? ''} className="champ w-auto">
+            <option value="">Tous</option>
+            {partenaires.map((pa) => (
+              <option key={pa.id} value={pa.id}>
+                {pa.nom} ({pa.code})
+              </option>
+            ))}
+          </select>
+        </label>
         <label className="block min-w-48 flex-1">
           <span className="etiquette">Recherche</span>
           <input name="q" defaultValue={q ?? ''} placeholder="Nom ou téléphone" className="champ" />
@@ -169,7 +211,7 @@ export default async function PageProspects({ searchParams }: { searchParams: Pr
         <Vide
           titre="Aucune demande"
           texte={
-            total === 0 && filtre === 'a_traiter' && !dep && !q
+            total === 0 && filtre === 'a_traiter' && !dep && !q && !canal && !partenaireId
               ? 'Les demandes du simulateur public /eligibilite apparaîtront ici.'
               : 'Aucune demande ne correspond à ces filtres.'
           }
@@ -180,6 +222,7 @@ export default async function PageProspects({ searchParams }: { searchParams: Pr
           const statut = LIBELLE_STATUT[p.status] ?? { libelle: p.status, badge: 'badge-neutre' };
           const convertible = peutConvertir && estConvertible(p);
           const nom = decouperNom(p.nom);
+          const retard = estEnRetard(p, maintenant);
           return (
             <Carte
               key={p.id}
@@ -189,12 +232,40 @@ export default async function PageProspects({ searchParams }: { searchParams: Pr
                     {p.nom} · {p.telephone}
                   </span>
                   <span className={`badge ${statut.badge}`}>{statut.libelle}</span>
+                  {retard && (
+                    <span className="badge badge-danger" data-testid="badge-retard">
+                      En retard
+                    </span>
+                  )}
                 </span>
               }
               action={
-                <span className="shrink-0 text-xs text-encre-500">{p.createdAt.toLocaleString('fr-FR')}</span>
+                <span className="shrink-0 text-right text-xs text-encre-500">
+                  {p.createdAt.toLocaleString('fr-FR')}
+                  <span className="block" data-testid="priorite">
+                    Priorité <strong className="text-encre-900">{p.priorite}</strong>
+                  </span>
+                  {p.rappelAvant && (
+                    <span className={`block ${retard ? 'font-semibold text-rubis-700' : ''}`}>
+                      rappel avant le{' '}
+                      {p.rappelAvant.toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}
+                    </span>
+                  )}
+                </span>
               }
             >
+              <p className="mb-1 text-sm text-encre-700" data-testid="canal">
+                Canal : <strong>{LIBELLE_CANAL[p.canal]}</strong>
+                {p.partenaire && (
+                  <>
+                    {' '}
+                    · partenaire{' '}
+                    <Link href={`/partenaires/${p.partenaire.id}`} className="font-semibold underline">
+                      {p.partenaire.nom}
+                    </Link>
+                  </>
+                )}
+              </p>
               <p className="text-sm text-encre-700">
                 {p.codePostal} ({p.department}) · {p.peopleCount} pers. · profil estimé{' '}
                 <strong>{p.profilEstime}</strong> · {CHAUFFAGE[p.existingHeating]} ·{' '}

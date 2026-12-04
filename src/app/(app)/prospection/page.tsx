@@ -3,6 +3,7 @@ import { prisma } from '@/lib/db';
 import { requireUser } from '@/lib/auth/session';
 import { assertCan } from '@/lib/auth/rbac';
 import { bilanVague } from '@/lib/prospection/crm';
+import { CANAUX, LIBELLE_CANAL } from '@/lib/prospection/priorite';
 import { Carte, Vide } from '@/components/ui';
 import { CANAL_VAGUE, EnTete, STATUT_VAGUE, STATUT_ZONE, SousNavigation, nf, taux } from './commun';
 
@@ -50,6 +51,50 @@ export default async function TableauProspection() {
       }),
     ]);
 
+  // Pilotage tous canaux : demandes, qualifiées, signées et retards de rappel.
+  const maintenant = new Date();
+  const [parCanalStatut, retardsParCanal, topPartenaires] = await Promise.all([
+    prisma.prospect.groupBy({ by: ['canal', 'status'], _count: { _all: true } }),
+    prisma.prospect.groupBy({
+      by: ['canal'],
+      where: { status: 'NOUVEAU', rappelAvant: { lt: maintenant } },
+      _count: { _all: true },
+    }),
+    prisma.prospect.groupBy({
+      by: ['partenaireId'],
+      where: { partenaireId: { not: null } },
+      _count: { partenaireId: true },
+      orderBy: { _count: { partenaireId: 'desc' } },
+      take: 5,
+    }),
+  ]);
+  const idsTop = topPartenaires.map((t) => t.partenaireId).filter((x): x is string => !!x);
+  const [partenairesTop, statutsTop] = idsTop.length
+    ? await Promise.all([
+        prisma.partenaire.findMany({ where: { id: { in: idsTop } }, select: { id: true, nom: true, code: true, type: true } }),
+        prisma.prospect.groupBy({ by: ['partenaireId', 'status'], where: { partenaireId: { in: idsTop } }, _count: { _all: true } }),
+      ])
+    : [[], []];
+  const nomPartenaire = new Map(partenairesTop.map((p) => [p.id, p]));
+  const lignesCanaux = CANAUX.map((canal) => {
+    const lignes = parCanalStatut.filter((l) => l.canal === canal);
+    const n = (...st: string[]) => lignes.filter((l) => st.includes(l.status)).reduce((t, l) => t + l._count._all, 0);
+    const total = lignes.reduce((t, l) => t + l._count._all, 0);
+    const qualifiees = n('QUALIFIE', 'SIGNE');
+    return {
+      canal,
+      total,
+      qualifiees,
+      signees: n('SIGNE'),
+      tauxQualification: total > 0 ? (qualifiees / total) * 100 : null,
+      retards: retardsParCanal.find((r) => r.canal === canal)?._count._all ?? 0,
+    };
+  }).filter((l) => l.total > 0);
+  const totalCanaux = lignesCanaux.reduce(
+    (t, l) => ({ total: t.total + l.total, qualifiees: t.qualifiees + l.qualifiees, signees: t.signees + l.signees, retards: t.retards + l.retards }),
+    { total: 0, qualifiees: 0, signees: 0, retards: 0 },
+  );
+
   const codesVagues = vagues.flatMap((v) => v.zones.map((z) => z.codeZone));
   const demandesVagues = codesVagues.length
     ? await prisma.prospect.findMany({ where: { codeZone: { in: codesVagues } }, select: { codeZone: true, status: true } })
@@ -79,6 +124,105 @@ export default async function TableauProspection() {
           detail={`${nf(demandes('QUALIFIE', 'SIGNE'))} qualifiées · ${nf(demandes('SIGNE'))} signées`}
         />
       </div>
+
+      <Carte
+        titre="Demandes par canal"
+        action={
+          <Link href="/prospects?statut=tous" className="text-sm font-semibold text-encre-700 underline">
+            Toutes les demandes
+          </Link>
+        }
+      >
+        {lignesCanaux.length === 0 ? (
+          <p className="text-sm text-encre-500">Aucune demande reçue pour l’instant.</p>
+        ) : (
+          <div className="overflow-x-auto" data-testid="bloc-canaux">
+            <table className="w-full text-left text-sm">
+              <thead className="text-xs text-encre-500">
+                <tr>
+                  <th className="py-1 pr-3">Canal</th>
+                  <th className="py-1 pr-3 text-right">Demandes</th>
+                  <th className="py-1 pr-3 text-right">Qualifiées</th>
+                  <th className="py-1 pr-3 text-right">Signées</th>
+                  <th className="py-1 pr-3 text-right">Taux de qualification</th>
+                  <th className="py-1 text-right">En retard</th>
+                </tr>
+              </thead>
+              <tbody>
+                {lignesCanaux.map((l) => (
+                  <tr key={l.canal} className="border-t border-encre-100">
+                    <td className="py-1.5 pr-3">
+                      <Link href={`/prospects?statut=tous&canal=${l.canal}`} className="font-semibold underline">
+                        {LIBELLE_CANAL[l.canal]}
+                      </Link>
+                    </td>
+                    <td className="py-1.5 pr-3 text-right">{nf(l.total)}</td>
+                    <td className="py-1.5 pr-3 text-right">{nf(l.qualifiees)}</td>
+                    <td className="py-1.5 pr-3 text-right">{nf(l.signees)}</td>
+                    <td className="py-1.5 pr-3 text-right">{taux(l.tauxQualification)}</td>
+                    <td className={`py-1.5 text-right ${l.retards > 0 ? 'font-bold text-rubis-700' : ''}`}>
+                      {nf(l.retards)}
+                    </td>
+                  </tr>
+                ))}
+                <tr className="border-t-2 border-encre-300 font-semibold">
+                  <td className="py-1.5 pr-3">Total</td>
+                  <td className="py-1.5 pr-3 text-right">{nf(totalCanaux.total)}</td>
+                  <td className="py-1.5 pr-3 text-right">{nf(totalCanaux.qualifiees)}</td>
+                  <td className="py-1.5 pr-3 text-right">{nf(totalCanaux.signees)}</td>
+                  <td className="py-1.5 pr-3 text-right">
+                    {taux(totalCanaux.total > 0 ? (totalCanaux.qualifiees / totalCanaux.total) * 100 : null)}
+                  </td>
+                  <td className="py-1.5 text-right">{nf(totalCanaux.retards)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        )}
+        <p className="mt-2 text-xs text-encre-500">
+          Qualifiées : statut Qualifié ou Signé. En retard : demande Nouvelle dont l’échéance de rappel (48 h ouvrées)
+          est dépassée.
+        </p>
+      </Carte>
+
+      <Carte titre="Partenaires les plus actifs">
+        {topPartenaires.length === 0 ? (
+          <p className="text-sm text-encre-500">Aucune demande apportée par un partenaire pour l’instant.</p>
+        ) : (
+          <div className="overflow-x-auto" data-testid="bloc-partenaires">
+            <table className="w-full text-left text-sm">
+              <thead className="text-xs text-encre-500">
+                <tr>
+                  <th className="py-1 pr-3">Partenaire</th>
+                  <th className="py-1 pr-3 text-right">Demandes</th>
+                  <th className="py-1 pr-3 text-right">Qualifiées</th>
+                  <th className="py-1 text-right">Signées</th>
+                </tr>
+              </thead>
+              <tbody>
+                {topPartenaires.map((t) => {
+                  const pa = t.partenaireId ? nomPartenaire.get(t.partenaireId) : undefined;
+                  const st = statutsTop.filter((x) => x.partenaireId === t.partenaireId);
+                  const n = (...s: string[]) => st.filter((x) => s.includes(x.status)).reduce((a, x) => a + x._count._all, 0);
+                  return (
+                    <tr key={t.partenaireId} className="border-t border-encre-100">
+                      <td className="py-1.5 pr-3">
+                        <Link href={`/partenaires/${t.partenaireId}`} className="font-semibold underline">
+                          {pa?.nom ?? 'Partenaire supprimé'}
+                        </Link>
+                        {pa && <span className="block text-xs text-encre-500">{pa.code}</span>}
+                      </td>
+                      <td className="py-1.5 pr-3 text-right">{nf(t._count.partenaireId)}</td>
+                      <td className="py-1.5 pr-3 text-right">{nf(n('QUALIFIE', 'SIGNE'))}</td>
+                      <td className="py-1.5 text-right">{nf(n('SIGNE'))}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Carte>
 
       <Carte titre="Rues par statut">
         <div className="flex flex-wrap gap-2">
