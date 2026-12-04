@@ -39,6 +39,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                 Prospection
               </Link>
             )}
+            {can(user.role, 'prospect:manage') && (
+              <Link href="/partenaires" className="btn btn-discret text-sm">
+                Partenaires
+              </Link>
+            )}
             {can(user.role, 'admin:settings') && (
               <Link href="/admin" className="btn btn-discret text-sm">
                 Administration
