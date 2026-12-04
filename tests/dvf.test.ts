@@ -17,6 +17,7 @@ import {
   normaliserVente,
   normaliserVoie,
   rapprocher,
+  rapprocherDetail,
   recenceVente,
   scorerAcheteur,
   venteDansFenetre,
@@ -152,6 +153,46 @@ describe('Canal 2 — rapprochement vente ↔ DPE', () => {
     const a = dpe({ numero_dpe: 'A', identifiant_ban: 'a', nom_rue_ban: 'Le Bourg', _geopoint: '46.17015,1.8700' });
     const b = dpe({ numero_dpe: 'B', identifiant_ban: 'b', nom_rue_ban: 'Les Granges', _geopoint: '46.17005,1.8700' });
     expect(rapprocher(vente(), indexerDpe([a, b]))?.dpe.idDpe).toBe('B');
+  });
+
+  it('clé avec commune : deux communes du même code postal ne se confondent pas', () => {
+    expect(cleRapprochement('12', 'RUE DE LA PAIX', '23000', '23096')).toBe('12|rue paix|23000|23096');
+    // même numéro, voie et code postal dans une autre commune, à 5 km : rejeté
+    const autre = dpe({ code_insee_ban: '23177', nom_commune_ban: 'Sainte-Feyre', _geopoint: '46.2150,1.8700', identifiant_ban: 'x' });
+    const d = rapprocherDetail(vente(), indexerDpe([autre]));
+    expect(d.rapprochement).toBeNull();
+    expect(d.rejet).toBe('COMMUNE');
+    // sans point connu côté DPE, une autre commune n'est jamais acceptée
+    const sansPoint = dpe({ code_insee_ban: '23177', _geopoint: '', identifiant_ban: 'y' });
+    expect(rapprocherDetail(vente(), indexerDpe([sansPoint]))).toEqual({ rapprochement: null, rejet: 'COMMUNE' });
+  });
+
+  it('les deux DPE homonymes de communes voisines restent indexés, la bonne commune l’emporte', () => {
+    const ici = dpe({ numero_dpe: 'ICI', identifiant_ban: 'ici', date_etablissement_dpe: '2025-01-01' });
+    const ailleurs = dpe({ numero_dpe: 'AILLEURS', identifiant_ban: 'ailleurs', code_insee_ban: '23177', _geopoint: '46.1702,1.8702' });
+    const idx = indexerDpe([ici, ailleurs]);
+    expect(idx.parCle.size).toBe(2);
+    expect(rapprocher(vente(), idx)?.dpe.idDpe).toBe('ICI');
+  });
+
+  it('commune nouvelle : codes différents mais points à moins de 200 m → accepté', () => {
+    const fusion = dpe({ code_insee_ban: '23999', _geopoint: '46.1710,1.8700' }); // ≈ 111 m
+    const r = rapprocher(vente(), indexerDpe([fusion]));
+    expect(r?.mode).toBe('ADRESSE');
+    expect(r!.distanceM!).toBeLessThan(200);
+  });
+
+  it('même commune mais points à plus de 200 m : rapprochement par adresse rejeté', () => {
+    const loin = dpe({ _geopoint: '46.1730,1.8700' }); // ≈ 334 m
+    const d = rapprocherDetail(vente(), indexerDpe([loin]));
+    expect(d.rapprochement).toBeNull();
+    expect(d.rejet).toBe('DISTANCE');
+    // un point inconnu d'un côté, même commune : accepté (distance inconnue)
+    expect(rapprocher(vente({ latitude: '', longitude: '' }), indexerDpe([loin]))?.mode).toBe('ADRESSE');
+    // les refus sont comptés dans les statistiques
+    const res = ciblerAcheteurs([vente()], indexerDpe([loin]), REF);
+    expect(res.statistiques.rejeteesDistance).toBe(1);
+    expect(res.statistiques.rapprocheesAdresse).toBe(0);
   });
 
   it('distance : 0,001° de latitude ≈ 111 m', () => {

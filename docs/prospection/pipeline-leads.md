@@ -88,8 +88,8 @@ rappel). Ton : informatif, sans pression, sans promesse de montant.
    rappelé(e) au sujet d'une pompe à chaleur. Est-ce un bon moment ? »
    Si non : convenir d'un créneau, le noter.
 2. **Rappeler qui nous sommes.** Entreprise privée, installateur ; nous ne
-   sommes ni l'État, ni l'ANAH, ni France Rénov'. Le conseil public gratuit
-   existe (france-renov.gouv.fr, 0 808 800 700).
+   sommes ni l'État, ni l'ANAH, ni France Rénov'. Le service public France
+   Rénov' peut aussi vous conseiller (france-renov.gouv.fr, 0 808 800 700).
 3. **Vérifier les réponses du simulateur** : propriétaire occupant, maison,
    chauffage actuel et âge de la chaudière, surface approximative, type
    d'émetteurs (radiateurs eau chaude ?).
@@ -97,7 +97,7 @@ rappel). Ton : informatif, sans pression, sans promesse de montant.
    votre avis d'imposition et du barème en vigueur. Nous ne pouvons rien vous
    annoncer avant de l'avoir vu. » **Ne jamais annoncer de montant d'aide ni de
    reste à charge au téléphone.**
-5. **Proposer la visite technique**, gratuite et sans engagement, et demander
+5. **Proposer la visite technique**, sans engagement, et demander
    de préparer le dernier **avis d'imposition** du foyer (toutes les personnes
    du foyer fiscal) et une facture d'énergie.
 6. **Conclure** : rappeler qu'aucune signature n'a lieu sans devis écrit, que

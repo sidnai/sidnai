@@ -42,6 +42,20 @@ export function bornesMois(mois: string): { gte: Date; lt: Date } {
   return { gte: new Date(Date.UTC(a, m - 1, 1)), lt: new Date(Date.UTC(a, m, 1)) };
 }
 
+/**
+ * Adresse dont la RUE n'est dans aucune vague : sans code zone, ou rue sans
+ * vague. Une adresse du canal 1 basculée au canal 2 garde son code zone ; si
+ * sa rue est déjà dans une vague, la maison recevra le courrier de la rue et
+ * ne doit pas être sollicitée une seconde fois par affectation directe.
+ */
+export const rueSansVague: Prisma.AdresseProspectionWhereInput = { OR: [{ codeZone: null }, { zone: { vagueId: null } }] };
+
+/** Adresse « sans vague » : ni affectée directement, ni par sa rue. */
+export const sansVague: Prisma.AdresseProspectionWhereInput = { vagueId: null, ...rueSansVague };
+
+/** Adresse dans une vague : affectée directement ou par sa rue. */
+export const dansUneVague: Prisma.AdresseProspectionWhereInput = { OR: [{ vagueId: { not: null } }, { zone: { vagueId: { not: null } } }] };
+
 export function whereAcheteurs(f: FiltresAcheteurs): Prisma.AdresseProspectionWhereInput {
   const where: Prisma.AdresseProspectionWhereInput = { source: 'ACHAT_DVF' };
   if (f.departement) where.departement = f.departement;
@@ -49,8 +63,8 @@ export function whereAcheteurs(f: FiltresAcheteurs): Prisma.AdresseProspectionWh
   if (f.etiquette) where.etiquette = f.etiquette;
   if (f.energie) where.energie = f.energie;
   if (f.scoreMin !== null) where.score = { gte: f.scoreMin };
-  if (f.affectation === 'LIBRES') where.vagueId = null;
-  if (f.affectation === 'AFFECTEES') where.vagueId = { not: null };
+  if (f.affectation === 'LIBRES') Object.assign(where, sansVague);
+  if (f.affectation === 'AFFECTEES') where.AND = [dansUneVague];
   return where;
 }
 

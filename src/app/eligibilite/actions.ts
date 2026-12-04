@@ -11,10 +11,12 @@ import { calculerPriorite, echeanceRappel } from '@/lib/prospection/priorite';
 import { resoudreCanal } from '@/lib/prospection/partenaires';
 import {
   MESSAGE_TROP_DE_DEMANDES,
-  creerLimiteur,
+  autoriserDemandeRappel,
+  creerLimiteursRappel,
   debutFenetreDoublon,
-  ipDepuisEnTetes,
+  ipClient,
   normaliserTelephone,
+  proxyDeConfiance,
 } from '@/lib/prospection/anti-abus';
 import { loadAidScheme } from '@/lib/server/snapshots';
 import { texteConsentement } from './consentement';
@@ -26,11 +28,12 @@ export interface EtatSimulateur {
 }
 
 /**
- * Limite de débit : 10 soumissions par heure et par adresse IP. Compteurs EN
+ * Limite de débit des demandes de rappel : par IP si TRUST_PROXY=1 (10/h),
+ * sinon par téléphone (3/h) plus un plafond global (300/h). Compteurs EN
  * MÉMOIRE, propres à chaque instance du serveur (remis à zéro au redémarrage,
  * non partagés entre instances) — voir src/lib/prospection/anti-abus.ts.
  */
-const limiteur = creerLimiteur();
+const limiteurs = creerLimiteursRappel();
 
 /** Demande existante, dans les 30 derniers jours, pour ce téléphone normalisé. */
 async function demandeRecenteMemeTelephone(telephone: string, maintenant: Date): Promise<string | null> {
@@ -82,7 +85,7 @@ const schema = z.object({
 
 export async function simuler(_prev: EtatSimulateur, formData: FormData): Promise<EtatSimulateur> {
   const enTetes = await headers();
-  const ip = ipDepuisEnTetes(enTetes.get('x-forwarded-for'), enTetes.get('x-real-ip'));
+  const ip = ipClient(enTetes.get('x-forwarded-for'), enTetes.get('x-real-ip'), proxyDeConfiance(process.env.TRUST_PROXY));
 
   const parsed = schema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { erreur: parsed.error.issues[0]?.message ?? 'Formulaire incomplet.' };
@@ -118,13 +121,13 @@ export async function simuler(_prev: EtatSimulateur, formData: FormData): Promis
   // Seules les demandes de rappel (avec coordonnées) consomment le quota : une
   // simple simulation ne crée rien et ne doit pas bloquer un réseau partagé
   // (CSE, association) derrière une seule adresse IP.
-  if (veutRappel && !limiteur.autoriser(ip)) return { erreur: MESSAGE_TROP_DE_DEMANDES };
   if (veutRappel && !d.consentement) {
     return { erreur: 'Cochez la case d’accord pour que nous puissions vous rappeler.' };
   }
   if (veutRappel && !/^0[1-9]\d{8}$/.test(normaliserTelephone(d.telephone) ?? '')) {
     return { erreur: 'Numéro de téléphone invalide.' };
   }
+  if (veutRappel && !autoriserDemandeRappel(limiteurs, { ip, telephone: d.telephone })) return { erreur: MESSAGE_TROP_DE_DEMANDES };
 
   // On n'enregistre que si la personne demande à être rappelée ET entre dans
   // la cible ou mérite une étude. Le RFR déclaré n'est jamais conservé.

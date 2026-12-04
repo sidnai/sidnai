@@ -1,12 +1,21 @@
 /** Outils communs aux exports CSV de la prospection. */
 import 'server-only';
 import { NextResponse } from 'next/server';
-import { loadSettings, settingString } from '@/lib/server/settings';
-import { baseUrlQr } from '@/lib/prospection/crm';
+import { baseQrPourImpression } from '@/lib/server/origine';
 
-export async function baseQr(request: Request): Promise<string> {
-  const settings = await loadSettings();
-  return baseUrlQr(settingString(settings, 'PROSPECTION_URL_BASE'), new URL(request.url).origin);
+/**
+ * Base des QR codes d'un export : PROSPECTION_URL_BASE, sinon l'origine
+ * publique de la requête (x-forwarded-host derrière un proxy) en
+ * développement. En production sans paramètre : réponse 409 à renvoyer telle quelle.
+ */
+export async function baseQr(): Promise<string | NextResponse> {
+  const r = await baseQrPourImpression();
+  if (r.erreur !== null) return erreurUrlSimulateur(r.erreur);
+  return r.base;
+}
+
+export function erreurUrlSimulateur(message: string): NextResponse {
+  return new NextResponse(message, { status: 409, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
 }
 
 export function reponseCsv(csv: string, nomFichier: string): NextResponse {

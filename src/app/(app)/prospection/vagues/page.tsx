@@ -3,6 +3,7 @@ import { prisma } from '@/lib/db';
 import { requireUser } from '@/lib/auth/session';
 import { assertCan } from '@/lib/auth/rbac';
 import { Carte, Vide } from '@/components/ui';
+import { bilansVagues } from '@/lib/server/bilan-vagues';
 import { creerVague } from '../actions';
 import { CANAL_VAGUE, EnTete, STATUT_VAGUE, SousNavigation, nf } from '../commun';
 
@@ -13,15 +14,8 @@ export default async function PageVagues() {
   const user = await requireUser();
   assertCan(user.role, 'prospect:manage');
 
-  const [vagues, totaux] = await Promise.all([
-    prisma.vague.findMany({ orderBy: { createdAt: 'desc' }, take: 200, include: { _count: { select: { zones: true } } } }),
-    prisma.zoneProspection.groupBy({
-      by: ['vagueId'],
-      where: { vagueId: { not: null } },
-      _sum: { logements: true },
-    }),
-  ]);
-  const maisons = new Map(totaux.map((t) => [t.vagueId, t._sum.logements ?? 0]));
+  const vagues = await prisma.vague.findMany({ orderBy: { createdAt: 'desc' }, take: 200 });
+  const { bilans } = await bilansVagues(vagues);
 
   return (
     <div className="space-y-5">
@@ -61,7 +55,7 @@ export default async function PageVagues() {
         <Vide titre="Aucune vague" texte="Créez une première vague, puis ajoutez-y des rues depuis la liste des rues." />
       ) : (
         <div className="carte overflow-x-auto p-0">
-          <table className="w-full min-w-[40rem] text-left text-sm">
+          <table className="w-full min-w-[56rem] text-left text-sm">
             <thead className="text-xs text-encre-500">
               <tr>
                 <th className="px-3 py-2">Vague</th>
@@ -69,6 +63,10 @@ export default async function PageVagues() {
                 <th className="py-2 pr-3">Statut</th>
                 <th className="py-2 pr-3 text-right">Rues</th>
                 <th className="py-2 pr-3 text-right">Maisons cibles</th>
+                <th className="py-2 pr-3 text-right">Adresses directes</th>
+                <th className="py-2 pr-3 text-right">Envois</th>
+                <th className="py-2 pr-3 text-right">Réponses</th>
+                <th className="py-2 pr-3 text-right">Signés</th>
                 <th className="py-2 pr-3">Prévue le</th>
                 <th className="py-2 pr-3">Distribuée le</th>
               </tr>
@@ -76,6 +74,7 @@ export default async function PageVagues() {
             <tbody>
               {vagues.map((v) => {
                 const s = STATUT_VAGUE[v.statut]!;
+                const b = bilans.get(v.id)!;
                 return (
                   <tr key={v.id} className="border-t border-encre-100">
                     <td className="px-3 py-2">
@@ -87,8 +86,12 @@ export default async function PageVagues() {
                     <td className="py-2 pr-3">
                       <span className={`badge ${s.badge}`}>{s.libelle}</span>
                     </td>
-                    <td className="py-2 pr-3 text-right">{nf(v._count.zones)}</td>
-                    <td className="py-2 pr-3 text-right">{nf(maisons.get(v.id) ?? 0)}</td>
+                    <td className="py-2 pr-3 text-right">{nf(b.nbRues)}</td>
+                    <td className="py-2 pr-3 text-right">{nf(b.maisons)}</td>
+                    <td className="py-2 pr-3 text-right">{nf(b.nbDirectes)}</td>
+                    <td className="py-2 pr-3 text-right">{nf(b.bilan.envois)}</td>
+                    <td className="py-2 pr-3 text-right">{nf(b.bilan.reponses)}</td>
+                    <td className="py-2 pr-3 text-right">{nf(b.bilan.signes)}</td>
                     <td className="py-2 pr-3">{v.prevueLe ? v.prevueLe.toLocaleDateString('fr-FR') : '—'}</td>
                     <td className="py-2 pr-3">{v.distribueeLe ? v.distribueeLe.toLocaleDateString('fr-FR') : '—'}</td>
                   </tr>

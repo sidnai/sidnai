@@ -7,14 +7,13 @@ import { getSessionUser } from '@/lib/auth/session';
 import { can } from '@/lib/auth/rbac';
 import { audit } from '@/lib/server/audit';
 import { loadSettings, settingString } from '@/lib/server/settings';
-import { baseUrlQr } from '@/lib/prospection/crm';
-import { origineRequete } from '@/app/(app)/partenaires/commun';
+import { baseQrPourImpression } from '@/lib/server/origine';
 import { ouACompleter, texteKit, urlPartenaire } from '@/lib/prospection/partenaires';
 import { chargerLogo } from '@/lib/pdf/logo';
 import { assainirPourPdf } from '@/lib/pdf/texte';
 import { KitPartenairePdf, type DonneesKitPdf } from '@/lib/pdf/kit-partenaire';
 
-export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const user = await getSessionUser();
   if (!user) return new NextResponse('Non authentifié', { status: 401 });
   if (!can(user.role, 'prospect:manage')) return new NextResponse('Accès refusé', { status: 403 });
@@ -24,7 +23,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   if (!partenaire) return new NextResponse('Introuvable', { status: 404 });
 
   const settings = await loadSettings();
-  const base = baseUrlQr(settingString(settings, 'PROSPECTION_URL_BASE'), await origineRequete());
+  const qrBase = await baseQrPourImpression();
+  if (qrBase.erreur !== null) {
+    return new NextResponse(qrBase.erreur, { status: 409, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
+  }
+  const base = qrBase.base;
   const lien = urlPartenaire(base, partenaire.code);
   const qr = await QRCode.toBuffer(lien, { type: 'png', margin: 1, width: 480, errorCorrectionLevel: 'M' });
   const textes = texteKit(partenaire.type);

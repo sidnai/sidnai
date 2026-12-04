@@ -12,7 +12,7 @@ import { requireUser } from '@/lib/auth/session';
 import { assertCan } from '@/lib/auth/rbac';
 import { audit } from '@/lib/server/audit';
 import { vagueModifiable } from '@/lib/prospection/crm';
-import { lireFiltresAcheteurs, whereAcheteurs } from './filtres';
+import { lireFiltresAcheteurs, rueSansVague, sansVague, whereAcheteurs } from './filtres';
 
 const STATUTS_OUVERTS = ['BROUILLON', 'VALIDEE'] as const;
 const MAX_PREMIERES = 5000;
@@ -45,8 +45,14 @@ async function vagueCourrier(vagueId: string, retour: string) {
   return vague;
 }
 
-/** Une adresse déjà dans une vague distribuée ou clôturée n'est jamais déplacée. */
-const deplacable = { OR: [{ vagueId: null }, { vague: { statut: { in: [...STATUTS_OUVERTS] } } }] };
+/**
+ * Une adresse déjà dans une vague distribuée ou clôturée n'est jamais
+ * déplacée, et une adresse dont la rue est déjà dans une vague n'est jamais
+ * affectée directement (elle recevrait deux courriers).
+ */
+const deplacable = {
+  AND: [{ OR: [{ vagueId: null }, { vague: { statut: { in: [...STATUTS_OUVERTS] } } }] }, rueSansVague],
+};
 
 const schemaGroupe = z.object({
   operation: z.enum(['AFFECTER', 'RETIRER']),
@@ -78,7 +84,14 @@ export async function actionGroupeeAcheteurs(formData: FormData): Promise<void> 
     ).count;
     await audit({ userId: user.id, action: 'PROSPECTION_ACHETEURS_VAGUE', entity: 'Vague', entityId: vague.id, after: { ids, affectees: n } });
     revalidatePath('/prospection', 'layout');
-    redirect(avecMessage(retour, `${n.toLocaleString('fr-FR')} adresse(s) affectée(s) à « ${vague.nom} ».`));
+    const ecartees = ids.length - n;
+    redirect(
+      avecMessage(
+        retour,
+        `${n.toLocaleString('fr-FR')} adresse(s) affectée(s) à « ${vague.nom} ».` +
+          (ecartees > 0 ? ` ${ecartees.toLocaleString('fr-FR')} écartée(s) : rue déjà dans une vague, ou vague distribuée.` : ''),
+      ),
+    );
   }
   n = (
     await prisma.adresseProspection.updateMany({
@@ -111,13 +124,13 @@ export async function ajouterPremieresAcheteurs(formData: FormData): Promise<voi
     scoreMin: String(formData.get('scoreMin') ?? ''),
   });
   const adresses = await prisma.adresseProspection.findMany({
-    where: { ...whereAcheteurs(filtres), vagueId: null },
+    where: { AND: [whereAcheteurs(filtres), sansVague] },
     orderBy: [{ score: 'desc' }, { dateAchat: 'desc' }, { id: 'asc' }],
     take: parse.data.nombre,
     select: { id: true },
   });
   const ids = adresses.map((a) => a.id);
-  const n = (await prisma.adresseProspection.updateMany({ where: { id: { in: ids }, vagueId: null }, data: { vagueId: vague.id } })).count;
+  const n = (await prisma.adresseProspection.updateMany({ where: { id: { in: ids }, ...sansVague }, data: { vagueId: vague.id } })).count;
   await audit({
     userId: user.id,
     action: 'PROSPECTION_ACHETEURS_VAGUE',

@@ -76,10 +76,20 @@ plus récente compte.
 **Rapprochement vente ↔ DPE** (dans cet ordre) :
 
 1. **Adresse identique** : numéro + indice (bis, ter, quater, lettre) + voie +
-   code postal, normalisés avec `normaliserAdresse`. Le type de voie abrégé de
-   DVF (codes FANTOIR : AV, RTE, IMP, ALL, CHE, BD, PL…) est développé, ainsi
-   que quelques abréviations (ST, STE, DR, GAL, MAL…) ; les articles (de, du,
-   la, les…) sont ignorés.
+   code postal + **commune** (`code_commune` DVF = `code_insee_ban` DPE),
+   normalisés avec `normaliserAdresse`. Le type de voie abrégé de DVF (codes
+   FANTOIR : AV, RTE, IMP, ALL, CHE, BD, PL…) est développé, ainsi que
+   quelques abréviations (ST, STE, DR, GAL, MAL…) ; les articles (de, du, la,
+   les…) sont ignorés. Plusieurs communes partagent souvent un code postal :
+   sans la commune, « 12 rue de l'Église » de deux villages voisins se
+   confondaient.
+   - **Repli communes nouvelles** : mêmes numéro, voie et code postal, codes
+     commune différents (fusion de communes, code INSEE pas encore aligné
+     d'une source à l'autre) → accepté seulement si les deux points sont à
+     **moins de 200 m**.
+   - **Garde-fou de distance** : dès que les deux points sont connus, un
+     rapprochement par adresse à **plus de 200 m** est **rejeté**, même
+     commune comprise. Un rejet n'empêche pas le repli géographique (2).
 2. **À défaut, rapprochement géographique** : point DVF (centre de la parcelle)
    à **moins de 30 m** du point BAN du DPE **et même numéro** (indice
    compris). Pas de rapprochement géographique sans numéro (lieux-dits trop
@@ -87,7 +97,7 @@ plus récente compte.
 
 **DPE retenu** : le **plus récent de l'adresse**, toutes énergies et
 étiquettes confondues (`dernierDpeParAdresse`, puis dédoublonnage sur la clé
-numéro|voie|CP). Il doit être établi **entre 12 mois avant et 3 mois après la
+numéro|voie|CP|commune). Il doit être établi **entre 12 mois avant et 3 mois après la
 vente** (bornes incluses). Une maison passée à la PAC ou rénovée après la
 vente a un DPE plus récent : elle sort de la cible.
 
@@ -117,7 +127,8 @@ npx tsx scripts/prospection/acheteurs-dvf.mts --importer-seul
 ```
 
 Options : `--mois`, `--reference AAAA-MM-JJ`, `--dpe <dossier>`,
-`--sortie <dossier>`, `--forcer` (recalcul), `--reimporter`.
+`--sortie <dossier>`, `--forcer` (recalcul sans retéléchargement des DVF en
+cache), `--reimporter`.
 
 Sorties dans `prospection-data/acheteurs/` (hors dépôt) : `<dep>.csv`
 (liste d'adresses, « ; », Excel), `<dep>.json` (bilan), `synthese.json`,
@@ -136,10 +147,29 @@ tri de la page soit cohérent). Son code zone et sa vague éventuelle sont
 conservés : elle reste dans l'export de sa rue. Les adresses présentes dans
 `OppositionAdresse` sont écartées.
 
+**Une maison, un seul courrier.** Une adresse dont la rue (code zone) est
+déjà dans une vague n'est ni affichée « sans vague » ni affectable
+directement (page Acheteurs : la rue et sa vague sont affichées sur la
+ligne). À l'inverse, si une rue est ajoutée à une vague alors que certaines
+de ses adresses sont déjà affectées directement à une AUTRE vague, ces
+adresses restent dans cette autre vague et sont **exclues** de l'export
+d'adresses de la vague de la rue (avertissement à l'ajout et sur la fiche de
+la vague). Dans l'export d'une vague, chaque adresse ne sort qu'une fois ;
+le compte des adresses directes exclut celles d'une rue de la même vague, et
+il est figé (`Vague.envoisDirects`) au passage en « distribuée ».
+
+**Remise au propre** : `scripts/prospection/reinitialiser-acheteurs.mts`
+rend au canal 1 toute adresse `ACHAT_DVF` présente dans
+`prospection-data/france/adresses-france.csv` (source, date d'achat vide,
+score et DPE du fichier), supprime les `ACHAT_DVF` absentes de ce fichier et
+d'aucune vague, relance le calcul sur toute la France (`--forcer`, sans
+retéléchargement des DVF en cache), réimporte, puis contrôle qu'aucun
+rapprochement par adresse des CSV ne dépasse 200 m.
+
 Réseau : `files.data.gouv.fr` redirige vers `geo-dvf.s3.sbg.io.cloud.ovh.net`
 (hôte ajouté à l'environnement de développement).
 
-## 4. Chiffres obtenus (exécution du 4 décembre 2026)
+## 4. Chiffres obtenus (exécution du 4 décembre 2026, règle corrigée : commune + 200 m)
 
 Référence 2026-12-04, ventes des 24 derniers mois. Fichiers DVF disponibles :
 2021 à 2025 ; **la dernière vente publiée est du 31 décembre 2025** (publication
@@ -152,21 +182,32 @@ semestrielle). La fenêtre effective va donc du 5 décembre 2024 au
 | Départements traités | 96 |
 | dont absents de DVF (Alsace-Moselle : livre foncier) | 3 (57, 67, 68) |
 | Lignes « Vente × Maison » lues (fichiers 2024 et 2025) | 1 148 662 |
-| Maisons vendues dans la fenêtre (adresses distinctes) | 525 926 |
-| Rapprochées d'un DPE | 371 143 |
-| — par adresse | 340 015 |
-| — par proximité (< 30 m, même numéro) | 31 128 |
-| DPE le plus récent établi entre −12 et +3 mois de la vente | 259 529 |
-| **Cibles (fossile + E/F/G)** | **56 279** |
-| Importées en base (`ACHAT_DVF`) | 56 279 |
-| — nouvelles adresses | 2 767 |
-| — adresses du canal 1 basculées en `ACHAT_DVF` | 53 512 |
+| Maisons vendues dans la fenêtre (adresses distinctes) | 526 258 |
+| Rapprochées d'un DPE | 369 355 |
+| — par adresse | 337 914 |
+| — par proximité (< 30 m, même numéro) | 31 441 |
+| Rapprochements par adresse rejetés par la règle corrigée | 2 356 |
+| — autre commune, sans point à moins de 200 m | 693 |
+| — points à plus de 200 m | 1 663 |
+| DPE le plus récent établi entre −12 et +3 mois de la vente | 258 910 |
+| **Cibles (fossile + E/F/G)** | **56 191** |
+| — rapprochées par adresse / par proximité | 51 612 / 4 579 |
+| Importées en base (`ACHAT_DVF`) | 56 191 |
+| — nouvelles adresses | 2 759 |
+| — adresses du canal 1 basculées en `ACHAT_DVF` | 53 432 |
 | Écartées (opposition) | 0 |
 
-Départements les plus fournis : Nord (4 543), Pas-de-Calais (2 497),
-Seine-Maritime (1 786), Seine-et-Marne (1 417), Loire-Atlantique (1 239).
-Répartition : gaz E 19 709, fioul F 8 648, gaz F 8 396, fioul E 7 841,
-fioul G 7 118, gaz G 2 958, GPL 1 447, charbon 162.
+Contrôle : aucune cible rapprochée par adresse n'a ses deux points à plus de
+200 m (distance maximale 200 m). Les chiffres de l'exécution précédente
+(clé sans commune ni garde-fou de distance : 340 015 par adresse,
+56 279 cibles) sont caducs ; les 53 512 adresses du canal 1 qu'elle avait
+basculées ont été restaurées depuis `adresses-france.csv` avant le
+réimport.
+
+Départements les plus fournis : Nord (4 544), Pas-de-Calais (2 511),
+Seine-Maritime (1 777), Seine-et-Marne (1 389), Loire-Atlantique (1 239).
+Répartition : gaz E 19 643, fioul F 8 655, gaz F 8 380, fioul E 7 835,
+fioul G 7 115, gaz G 2 954, GPL 1 446, charbon 163.
 
 Les maisons vendues sans DPE rapproché sont surtout des maisons dont le DPE
 est antérieur à juillet 2021 (hors du jeu ADEME utilisé) ou dont l'adresse

@@ -4,7 +4,7 @@ import { requireUser } from '@/lib/auth/session';
 import { assertCan } from '@/lib/auth/rbac';
 import { Vide } from '@/components/ui';
 import { actionGroupeeAcheteurs, ajouterPremieresAcheteurs } from './actions';
-import { ENERGIES_CIBLES, ETIQUETTES_CIBLES, lireFiltresAcheteurs, requeteAcheteurs, whereAcheteurs } from './filtres';
+import { ENERGIES_CIBLES, ETIQUETTES_CIBLES, lireFiltresAcheteurs, requeteAcheteurs, sansVague, whereAcheteurs } from './filtres';
 import { CaseToutCocher } from '../case-tout-cocher';
 import { EnTete, STATUT_VAGUE, SousNavigation, nf } from '../commun';
 
@@ -31,7 +31,7 @@ export default async function PageAcheteurs({
 
   const [total, libres, adresses, departements, vagues] = await Promise.all([
     prisma.adresseProspection.count({ where }),
-    prisma.adresseProspection.count({ where: { ...where, vagueId: null } }),
+    prisma.adresseProspection.count({ where: { AND: [where, sansVague] } }),
     prisma.adresseProspection.findMany({
       where,
       orderBy: [{ score: 'desc' }, { dateAchat: 'desc' }, { id: 'asc' }],
@@ -47,6 +47,7 @@ export default async function PageAcheteurs({
         etiquette: true,
         score: true,
         vague: { select: { id: true, nom: true, statut: true } },
+        zone: { select: { codeZone: true, rue: true, vague: { select: { id: true, nom: true, statut: true } } } },
       },
     }),
     prisma.adresseProspection.groupBy({ by: ['departement'], where: { source: 'ACHAT_DVF' }, orderBy: { departement: 'asc' } }),
@@ -197,13 +198,37 @@ export default async function PageAcheteurs({
               </thead>
               <tbody>
                 {adresses.map((a) => {
-                  const verrouillee = !!a.vague && !['BROUILLON', 'VALIDEE'].includes(a.vague.statut);
+                  // Rue déjà dans une vague : la maison y reçoit déjà le courrier de la rue.
+                  const vagueRue = a.zone?.vague ?? null;
+                  const verrouillee = (!!a.vague && !['BROUILLON', 'VALIDEE'].includes(a.vague.statut)) || (!!vagueRue && !a.vague);
                   return (
                     <tr key={a.id} className="border-t border-encre-100">
                       <td className="px-3 py-1.5">
                         <input type="checkbox" name="ids" value={a.id} aria-label={`Sélectionner ${a.adresse}`} disabled={verrouillee} />
                       </td>
-                      <td className="py-1.5 pr-3">{a.adresse}</td>
+                      <td className="py-1.5 pr-3">
+                        {a.adresse}
+                        {a.zone && (
+                          <span className="block text-xs text-encre-500">
+                            Rue{' '}
+                            <Link href={`/prospection/zones/${encodeURIComponent(a.zone.codeZone)}`} className="underline">
+                              {a.zone.rue}
+                            </Link>
+                            {vagueRue ? (
+                              <>
+                                {' '}
+                                · dans la vague{' '}
+                                <Link href={`/prospection/vagues/${vagueRue.id}`} className="font-semibold underline">
+                                  {vagueRue.nom}
+                                </Link>{' '}
+                                ({STATUT_VAGUE[vagueRue.statut]?.libelle}) : courrier de la rue, pas d’affectation directe
+                              </>
+                            ) : (
+                              ' · sans vague'
+                            )}
+                          </span>
+                        )}
+                      </td>
                       <td className="py-1.5 pr-3">{a.departement}</td>
                       <td className="py-1.5 pr-3">{dateFr(a.dateAchat)}</td>
                       <td className="py-1.5 pr-3">{dateFr(a.dateDpe)}</td>
@@ -214,6 +239,10 @@ export default async function PageAcheteurs({
                         {a.vague ? (
                           <Link href={`/prospection/vagues/${a.vague.id}`} className="underline">
                             {a.vague.nom}
+                          </Link>
+                        ) : vagueRue ? (
+                          <Link href={`/prospection/vagues/${vagueRue.id}`} className="underline">
+                            {vagueRue.nom} (par la rue)
                           </Link>
                         ) : (
                           '—'
@@ -237,7 +266,8 @@ export default async function PageAcheteurs({
               Retirer de leur vague
             </button>
             <p className="w-full text-xs text-encre-500">
-              Les adresses d’une vague distribuée ou clôturée ne sont jamais déplacées. Score 0–100 : énergie et étiquette comme au
+              Les adresses d’une vague distribuée ou clôturée ne sont jamais déplacées ; une adresse dont la rue est déjà dans une
+              vague n’est jamais affectée directement (elle recevrait deux courriers). Score 0–100 : énergie et étiquette comme au
               canal 1, plus la récence de l’achat (heuristique à recalibrer avec les retours).
             </p>
           </div>

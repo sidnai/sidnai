@@ -13,7 +13,8 @@
  *   --reference <date>     date de référence AAAA-MM-JJ (défaut : aujourd'hui)
  *   --dpe <dossier>        NDJSON DPE par département (défaut prospection-data/france/dpe)
  *   --sortie <dossier>     défaut prospection-data/acheteurs
- *   --forcer               recalcule les départements déjà traités
+ *   --forcer               recalcule les départements déjà traités (sans retélécharger
+ *                          les fichiers DVF déjà en cache dans <sortie>/dvf)
  *   --importer             charge ensuite les CSV en base (AdresseProspection ACHAT_DVF)
  *   --importer-seul        n'effectue que l'import des CSV déjà produits
  *   --reimporter           réimporte aussi les départements déjà importés
@@ -26,7 +27,7 @@
  * ADEME — Licence Ouverte 2.0. Conditions de réutilisation de DVF : voir
  * docs/prospection/canal-2-acheteurs-dvf.md (interdiction de réidentifier).
  */
-import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { Readable } from 'node:stream';
@@ -91,11 +92,19 @@ if (!importerSeul && deps.length === 0) {
 
 // ------------------------------------------------------------- DVF
 
+/** Années publiées par Etalab ; hors ligne, années déjà présentes dans le cache local. */
 async function anneesDisponibles(): Promise<number[]> {
-  const r = await fetch(`${BASE_DVF}/`, { signal: AbortSignal.timeout(60_000) });
-  if (!r.ok) throw new Error(`Liste DVF inaccessible : HTTP ${r.status}`);
-  const html = await r.text();
-  return [...new Set([...html.matchAll(/csv\/(\d{4})\//g)].map((m) => Number(m[1])))].sort();
+  try {
+    const r = await fetch(`${BASE_DVF}/`, { signal: AbortSignal.timeout(60_000) });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const html = await r.text();
+    return [...new Set([...html.matchAll(/csv\/(\d{4})\//g)].map((m) => Number(m[1])))].sort();
+  } catch (e) {
+    const cache = readdirSync(dossierDvf).filter((n) => /^\d{4}$/.test(n)).map(Number).sort();
+    if (!cache.length) throw new Error(`Liste DVF inaccessible (${(e as Error).message}) et aucun fichier en cache`);
+    console.warn(`Liste DVF inaccessible (${(e as Error).message}) : années du cache local ${cache.join(', ')}`);
+    return cache;
+  }
 }
 
 /** Télécharge un fichier DVF annuel ; null s'il n'existe pas (Alsace-Moselle, Mayotte). */
@@ -247,6 +256,7 @@ async function traiter(dep: string, annees: number[]): Promise<Bilan> {
       ? `· ${dep} : absent de DVF (Alsace-Moselle : livre foncier)`
       : `✔ ${dep} : ${bilan.ventesMaisons} ventes de maisons, ${bilan.ventesFenetre} dans la fenêtre, ` +
           `${bilan.rapprocheesAdresse + bilan.rapprocheesGeo} rapprochées (${bilan.rapprocheesGeo} géo), ` +
+          `${bilan.rejeteesCommune + bilan.rejeteesDistance} rapprochements par adresse refusés, ` +
           `${bilan.dpeDansFenetre} DPE autour de la vente, ${bilan.cibles} cibles (${duree} s)`,
   );
   return bilan;
@@ -359,7 +369,7 @@ if (!importerSeul) {
       console.error(`✘ ${dep} : ${(e as Error).message}`);
     }
   }
-  const somme = (k: keyof StatistiquesAcheteurs | 'dpeUniques') => bilans.reduce((s, b) => s + (b[k] as number), 0);
+  const somme = (k: keyof StatistiquesAcheteurs | 'dpeUniques') => bilans.reduce((s, b) => s + ((b[k] as number | undefined) ?? 0), 0);
   const synthese = {
     reference,
     moisVente: mois,
@@ -370,6 +380,8 @@ if (!importerSeul) {
     ventesFenetre: somme('ventesFenetre'),
     rapprocheesAdresse: somme('rapprocheesAdresse'),
     rapprocheesGeo: somme('rapprocheesGeo'),
+    rejeteesCommune: somme('rejeteesCommune'),
+    rejeteesDistance: somme('rejeteesDistance'),
     dpeDansFenetre: somme('dpeDansFenetre'),
     cibles: somme('cibles'),
   };

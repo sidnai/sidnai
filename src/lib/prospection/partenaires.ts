@@ -386,3 +386,45 @@ export function texteBandeau(type: TypePartenaire, nom: string, raison: string):
     detail: `Le service et le rappel sont assurés par ${raison}. ${nom} ne reçoit pas vos coordonnées : seules des statistiques globales (nombre de demandes) lui sont communiquées.`,
   };
 }
+
+// ------------------------------------------------------------------ journal
+
+/** Nom neutre d'un client parrain : son nom réel ne sort pas de son périmètre. */
+export function nomParrain(code: string): string {
+  return `Parrain ${code}`;
+}
+
+/** Champs dont la VALEUR n'est jamais journalisée (seul le nom du champ modifié l'est). */
+export const CHAMPS_SANS_VALEUR_AU_JOURNAL = ['telephone', 'email', 'contactNom', 'adresse', 'notes'] as const;
+/** Champs journalisés avec leur valeur avant / après. */
+export const CHAMPS_AVEC_VALEUR_AU_JOURNAL = ['nom', 'type', 'code', 'conventionSigneeLe', 'conditions'] as const;
+
+const egal = (a: unknown, b: unknown) =>
+  (a instanceof Date ? a.getTime() : (a ?? null)) === (b instanceof Date ? b.getTime() : (b ?? null));
+
+/**
+ * Entrée de journal d'une modification de partenaire : valeurs avant / après
+ * des seuls champs non sensibles modifiés, et liste des champs de coordonnées
+ * modifiés, sans leurs valeurs.
+ */
+export function journalModificationPartenaire(
+  avant: Record<string, unknown>,
+  apres: Record<string, unknown>,
+): { before: Record<string, unknown>; after: Record<string, unknown> } {
+  const before: Record<string, unknown> = {};
+  const after: Record<string, unknown> = {};
+  for (const c of CHAMPS_AVEC_VALEUR_AU_JOURNAL) {
+    if (!(c in apres) || egal(avant[c], apres[c])) continue;
+    before[c] = avant[c] ?? null;
+    after[c] = apres[c] ?? null;
+  }
+  const champsModifies = CHAMPS_SANS_VALEUR_AU_JOURNAL.filter((c) => c in apres && !egal(avant[c], apres[c]));
+  if (champsModifies.length) after.champsModifies = champsModifies;
+  return { before, after };
+}
+
+/** Liste des champs de coordonnées renseignés à la création (sans valeurs). */
+export function champsRenseignes(d: Record<string, unknown>): { coordonneesRenseignees?: string[] } {
+  const l = CHAMPS_SANS_VALEUR_AU_JOURNAL.filter((c) => d[c] !== null && d[c] !== undefined && d[c] !== '');
+  return l.length ? { coordonneesRenseignees: [...l] } : {};
+}

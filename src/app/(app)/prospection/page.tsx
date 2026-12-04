@@ -2,10 +2,10 @@ import Link from 'next/link';
 import { prisma } from '@/lib/db';
 import { requireUser } from '@/lib/auth/session';
 import { assertCan } from '@/lib/auth/rbac';
-import { bilanVague } from '@/lib/prospection/crm';
 import { CANAUX, LIBELLE_CANAL } from '@/lib/prospection/priorite';
 import type { StatsPartenaire } from '@/lib/prospection/partenaires';
 import { statsDemandesPar } from '@/lib/server/stats-demandes';
+import { bilansVagues } from '@/lib/server/bilan-vagues';
 import { Carte, Vide } from '@/components/ui';
 import { CANAL_VAGUE, EnTete, STATUT_VAGUE, STATUT_ZONE, SousNavigation, nf, taux } from './commun';
 
@@ -46,11 +46,7 @@ export default async function TableauProspection() {
         take: 10,
         select: { codeZone: true, rangNational: true, commune: true, codePostal: true, rue: true, logements: true, potentiel: true },
       }),
-      prisma.vague.findMany({
-        orderBy: { createdAt: 'desc' },
-        take: 5,
-        include: { zones: { select: { codeZone: true, logements: true, envois: true } } },
-      }),
+      prisma.vague.findMany({ orderBy: { createdAt: 'desc' }, take: 5 }),
     ]);
 
   // Pilotage tous canaux : demandes, qualifiées, signées et retards de rappel.
@@ -97,10 +93,8 @@ export default async function TableauProspection() {
     { total: 0, qualifiees: 0, signees: 0, retards: 0 },
   );
 
-  const codesVagues = vagues.flatMap((v) => v.zones.map((z) => z.codeZone));
-  const demandesVagues = codesVagues.length
-    ? await prisma.prospect.findMany({ where: { codeZone: { in: codesVagues } }, select: { codeZone: true, status: true } })
-    : [];
+  // Rues, adresses directes (DVF-<id>) et dossiers signés : même calcul que la fiche de la vague.
+  const { bilans: bilansDernieres } = await bilansVagues(vagues);
 
   const statut = (s: string) => parStatut.find((p) => p.statut === s)?._count._all ?? 0;
   const demandes = (...s: string[]) =>
@@ -306,7 +300,8 @@ export default async function TableauProspection() {
               </thead>
               <tbody>
                 {vagues.map((v) => {
-                  const b = bilanVague(v.zones, demandesVagues);
+                  const bv = bilansDernieres.get(v.id)!;
+                  const b = bv.bilan;
                   const s = STATUT_VAGUE[v.statut]!;
                   return (
                     <tr key={v.id} className="border-t border-encre-100">
@@ -319,7 +314,10 @@ export default async function TableauProspection() {
                       <td className="py-1.5 pr-3">
                         <span className={`badge ${s.badge}`}>{s.libelle}</span>
                       </td>
-                      <td className="py-1.5 pr-3 text-right">{nf(v.zones.length)}</td>
+                      <td className="py-1.5 pr-3 text-right">
+                        {nf(bv.nbRues)}
+                        {bv.nbDirectes > 0 && <span className="block text-xs text-encre-500">+ {nf(bv.nbDirectes)} adr. directes</span>}
+                      </td>
                       <td className="py-1.5 pr-3 text-right">{nf(b.envois)}</td>
                       <td className="py-1.5 pr-3 text-right">{nf(b.reponses)}</td>
                       <td className="py-1.5 pr-3 text-right">{nf(b.signes)}</td>

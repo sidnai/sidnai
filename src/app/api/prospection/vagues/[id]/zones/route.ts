@@ -8,7 +8,7 @@ import { versCsv } from '@/lib/prospection/csv';
 import { baseQr, reponseCsv, slug } from '../../../commun';
 
 /** Rues d'une vague, pour l'imprimeur et le boîtage. Aucune donnée personnelle. */
-export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const user = await getSessionUser();
   if (!user || !can(user.role, 'prospect:manage')) {
     return new NextResponse('Accès refusé', { status: 403 });
@@ -17,7 +17,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const vague = await prisma.vague.findUnique({ where: { id }, select: { id: true, nom: true } });
   if (!vague) return new NextResponse('Vague introuvable', { status: 404 });
 
-  const base = await baseQr(request);
+  const base = await baseQr();
+  if (base instanceof NextResponse) return base;
   const zones = await prisma.zoneProspection.findMany({
     where: { vagueId: id },
     orderBy: [{ codePostal: 'asc' }, { commune: 'asc' }, { rue: 'asc' }],

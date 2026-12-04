@@ -5,7 +5,12 @@
  *    simulation dans les 30 jours ne crée pas une deuxième demande. Le foyer
  *    reçoit le même message de succès (on ne révèle pas qu'une demande existe
  *    déjà pour ce numéro) ; l'appelant écrit une note d'audit.
- * 2. Limite de débit par adresse IP : 10 soumissions par heure.
+ * 2. Limite de débit des demandes de rappel :
+ *    - derrière un proxy de confiance (variable d'environnement
+ *      TRUST_PROXY=1, proxy qui ÉCRASE X-Real-IP) : 10 par heure et par IP ;
+ *    - sinon, les en-têtes x-real-ip / x-forwarded-for, fournis par le
+ *      client, ne sont PAS lus (falsifiables) : 3 par heure et par téléphone
+ *      normalisé, plus un plafond global de 300 par heure pour l'instance.
  *
  * ATTENTION : le limiteur garde ses compteurs EN MÉMOIRE. Ils sont propres à
  * chaque instance (processus) du serveur, remis à zéro à chaque redémarrage,
@@ -18,6 +23,8 @@ export const JOURS_DOUBLON = 30;
 export const LIMITE_SOUMISSIONS = 10;
 export const FENETRE_LIMITE_MS = 60 * 60 * 1000;
 export const MESSAGE_TROP_DE_DEMANDES = 'Trop de demandes, réessayez plus tard.';
+export const LIMITE_RAPPELS_TELEPHONE = 3;
+export const PLAFOND_GLOBAL_RAPPELS = 300;
 
 /**
  * Téléphone ramené à une forme unique : chiffres seuls, indicatif +33 / 0033
@@ -100,4 +107,53 @@ export function creerLimiteur({
       return recents(cle, maintenant).length;
     },
   };
+}
+
+/** TRUST_PROXY=1 : les en-têtes d'IP sont posés par un proxy de confiance. */
+export function proxyDeConfiance(valeur: string | null | undefined): boolean {
+  return valeur?.trim() === '1';
+}
+
+/**
+ * IP du client si, et seulement si, un proxy de confiance la fournit
+ * (TRUST_PROXY=1) ; null sinon : les en-têtes venant directement du client
+ * sont ignorés.
+ */
+export function ipClient(xForwardedFor: string | null | undefined, xRealIp: string | null | undefined, confiance: boolean): string | null {
+  if (!confiance) return null;
+  const ip = ipDepuisEnTetes(xForwardedFor, xRealIp);
+  return ip === 'inconnue' ? null : ip;
+}
+
+export interface LimiteursRappel {
+  ip: Limiteur;
+  telephone: Limiteur;
+  global: Limiteur;
+}
+
+export function creerLimiteursRappel(): LimiteursRappel {
+  return {
+    ip: creerLimiteur({ max: LIMITE_SOUMISSIONS }),
+    telephone: creerLimiteur({ max: LIMITE_RAPPELS_TELEPHONE }),
+    global: creerLimiteur({ max: PLAFOND_GLOBAL_RAPPELS, maxCles: 1 }),
+  };
+}
+
+/**
+ * Une demande de rappel est-elle acceptée ? Avec une IP de confiance : limite
+ * par IP. Sans : limite par téléphone normalisé ET plafond global ; une
+ * demande refusée par l'un ne consomme pas le quota de l'autre.
+ */
+export function autoriserDemandeRappel(
+  l: LimiteursRappel,
+  { ip, telephone }: { ip: string | null; telephone: string | null | undefined },
+  maintenant = Date.now(),
+): boolean {
+  if (ip) return l.ip.autoriser(ip, maintenant);
+  const tel = normaliserTelephone(telephone) ?? 'inconnu';
+  if (l.telephone.compte(tel, maintenant) >= LIMITE_RAPPELS_TELEPHONE) return false;
+  if (l.global.compte('*', maintenant) >= PLAFOND_GLOBAL_RAPPELS) return false;
+  l.telephone.autoriser(tel, maintenant);
+  l.global.autoriser('*', maintenant);
+  return true;
 }

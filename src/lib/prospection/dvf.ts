@@ -12,10 +12,18 @@
  * aucun nom de personne physique.
  *
  * RÈGLE DE RAPPROCHEMENT vente ↔ DPE (dans cet ordre) :
- *  1. Adresse identique : numéro (+ indice bis/ter/quater/lettre), voie et
- *     code postal, normalisés avec `normaliserAdresse` ; le type de voie
- *     abrégé de DVF (FANTOIR : « AV », « RTE », « IMP »…) est développé et les
- *     articles (de, la, du…) sont ignorés.
+ *  1. Adresse identique : numéro (+ indice bis/ter/quater/lettre), voie,
+ *     code postal ET commune (`code_commune` DVF = `code_insee_ban` DPE),
+ *     normalisés avec `normaliserAdresse` ; le type de voie abrégé de DVF
+ *     (FANTOIR : « AV », « RTE », « IMP »…) est développé et les articles
+ *     (de, la, du…) sont ignorés. Plusieurs communes partagent souvent un
+ *     code postal : sans la commune, « 12 rue de l'Église 23000 » de deux
+ *     villages différents se confondaient.
+ *     Repli pour les communes nouvelles (code INSEE différent d'une source à
+ *     l'autre après une fusion) : mêmes numéro, voie et code postal, codes
+ *     commune différents, mais les deux points à moins de 200 m → accepté.
+ *     Dans tous les cas, si les deux points sont connus et distants de plus
+ *     de 200 m, le rapprochement par adresse est REJETÉ.
  *  2. À défaut : point DVF (centre de la parcelle) à moins de 30 m du point BAN
  *     du DPE ET même numéro (indice compris). Sans numéro des deux côtés, pas
  *     de rapprochement géographique (lieux-dits : trop d'ambiguïté).
@@ -62,6 +70,12 @@ export interface DpeAdresse extends Logement {
 }
 
 export type ModeRapprochement = 'ADRESSE' | 'GEO';
+
+/** Rapprochement par adresse refusé : autre commune (hors repli 200 m), ou points trop éloignés. */
+export type RejetRapprochement = 'COMMUNE' | 'DISTANCE';
+
+/** Distance maximale entre le point DVF et le point BAN d'un rapprochement par adresse (mètres). */
+export const DISTANCE_MAX_ADRESSE_M = 200;
 
 export interface Rapprochement {
   dpe: DpeAdresse;
@@ -315,12 +329,16 @@ export function normaliserVoie(voie: string): string {
   return developpes.filter((m) => !VIDES.has(m)).join(' ');
 }
 
-/** Clé de rapprochement « numéro|voie|code postal », ou null s'il manque un élément. */
-export function cleRapprochement(numero: string, voie: string, codePostal: string): string | null {
+/**
+ * Clé de rapprochement « numéro|voie|code postal », complétée de « |commune »
+ * si `codeCommune` est fourni (même vide), ou null s'il manque un élément.
+ */
+export function cleRapprochement(numero: string, voie: string, codePostal: string, codeCommune?: string): string | null {
   const v = normaliserVoie(voie);
   const cp = codePostal.trim();
   if (!numero || !v || !/^\d{5}$/.test(cp)) return null;
-  return `${numero}|${v}|${cp}`;
+  const base = `${numero}|${v}|${cp}`;
+  return codeCommune === undefined ? base : `${base}|${codeCommune.trim().toUpperCase()}`;
 }
 
 /**
@@ -354,22 +372,25 @@ const cellule = (p: LatLon, dLat = 0, dLon = 0) => `${Math.floor(p.lat * MAILLE)
 // ------------------------------------------------------------- Index DPE
 
 export interface IndexDpe {
+  /** Clé numéro|voie|code postal|commune → DPE le plus récent. */
   parCle: Map<string, DpeAdresse>;
+  /** Clé numéro|voie|code postal (sans commune) → DPE de toutes les communes du code postal. */
+  parCleCp: Map<string, DpeAdresse[]>;
   parCellule: Map<string, DpeAdresse[]>;
   /** DPE uniques indexés (après « plus récent par adresse »). */
   taille: number;
 }
 
-/** Clé de rapprochement d'un DPE (numéro, rue et code postal BAN). */
+/** Clé de rapprochement d'un DPE (numéro, rue, code postal et code INSEE BAN). */
 export function cleDpe(d: DpeAdresse): string | null {
-  return cleRapprochement(d.numero, d.rue, d.codePostal);
+  return cleRapprochement(d.numero, d.rue, d.codePostal, d.codeInsee);
 }
 
 /**
  * Index des DPE de maisons : un seul DPE par adresse, le plus récent. Les
  * DPE reçus doivent DÉJÀ être dédoublonnés par identifiant BAN
  * (`dernierDpeParAdresse`) ; on dédoublonne ici en plus sur la clé
- * numéro|voie|code postal, qui peut regrouper deux identifiants BAN.
+ * numéro|voie|code postal|commune, qui peut regrouper deux identifiants BAN.
  */
 export function indexerDpe(dpes: Iterable<DpeAdresse>): IndexDpe {
   const parCle = new Map<string, DpeAdresse>();
@@ -384,6 +405,13 @@ export function indexerDpe(dpes: Iterable<DpeAdresse>): IndexDpe {
     const existant = parCle.get(cle);
     if (!existant || d.dateDpe > existant.dateDpe) parCle.set(cle, d);
   }
+  const parCleCp = new Map<string, DpeAdresse[]>();
+  for (const d of parCle.values()) {
+    const k = cleRapprochement(d.numero, d.rue, d.codePostal)!;
+    const l = parCleCp.get(k);
+    if (l) l.push(d);
+    else parCleCp.set(k, [d]);
+  }
   const parCellule = new Map<string, DpeAdresse[]>();
   for (const d of [...parCle.values(), ...sansCle]) {
     if (!d.position || !d.numero) continue;
@@ -392,20 +420,52 @@ export function indexerDpe(dpes: Iterable<DpeAdresse>): IndexDpe {
     if (l) l.push(d);
     else parCellule.set(c, [d]);
   }
-  return { parCle, parCellule, taille: parCle.size + sansCle.length };
+  return { parCle, parCleCp, parCellule, taille: parCle.size + sansCle.length };
 }
 
 /** DPE de l'adresse d'une vente, selon la règle documentée en tête de fichier. */
 export function rapprocher(v: VenteDvf, index: IndexDpe, distanceMaxM = PARAMETRES_ACHETEURS.distanceMaxM): Rapprochement | null {
+  return rapprocherDetail(v, index, distanceMaxM).rapprochement;
+}
+
+/**
+ * Comme `rapprocher`, avec le motif du refus éventuel d'un rapprochement par
+ * adresse (un DPE de même numéro, voie et code postal existait mais a été
+ * écarté : autre commune hors repli de 200 m, ou points à plus de 200 m).
+ * Un refus n'empêche pas le repli géographique (30 m, même numéro).
+ */
+export function rapprocherDetail(
+  v: VenteDvf,
+  index: IndexDpe,
+  distanceMaxM = PARAMETRES_ACHETEURS.distanceMaxM,
+): { rapprochement: Rapprochement | null; rejet: RejetRapprochement | null } {
   const numero = normaliserNumero(v.numero, v.suffixe);
   const cle = cleRapprochement(numero, v.voie, v.codePostal);
+  const commune = v.codeCommune.trim().toUpperCase();
+  let rejet: RejetRapprochement | null = null;
   if (cle) {
-    const d = index.parCle.get(cle);
-    if (d) {
-      return { dpe: d, mode: 'ADRESSE', distanceM: v.position && d.position ? distanceMetres(v.position, d.position) : null };
+    let meilleur: { r: Rapprochement; memeCommune: boolean } | null = null;
+    for (const d of index.parCleCp.get(cle) ?? []) {
+      const distanceM = v.position && d.position ? distanceMetres(v.position, d.position) : null;
+      const memeCommune = !!commune && d.codeInsee.trim().toUpperCase() === commune;
+      if (distanceM !== null && distanceM > DISTANCE_MAX_ADRESSE_M) {
+        if (memeCommune || rejet === null) rejet = memeCommune ? 'DISTANCE' : 'COMMUNE';
+        continue;
+      }
+      // Autre commune : accepté seulement si la proximité est vérifiée (communes nouvelles).
+      if (!memeCommune && distanceM === null) {
+        rejet ??= 'COMMUNE';
+        continue;
+      }
+      const mieux =
+        !meilleur ||
+        (memeCommune && !meilleur.memeCommune) ||
+        (memeCommune === meilleur.memeCommune && (distanceM ?? Infinity) < (meilleur.r.distanceM ?? Infinity));
+      if (mieux) meilleur = { r: { dpe: d, mode: 'ADRESSE', distanceM }, memeCommune };
     }
+    if (meilleur) return { rapprochement: meilleur.r, rejet: null };
   }
-  if (!numero || !v.position) return null;
+  if (!numero || !v.position) return { rapprochement: null, rejet };
   let meilleur: Rapprochement | null = null;
   for (let dLat = -1; dLat <= 1; dLat += 1) {
     for (let dLon = -1; dLon <= 1; dLon += 1) {
@@ -417,7 +477,7 @@ export function rapprocher(v: VenteDvf, index: IndexDpe, distanceMaxM = PARAMETR
       }
     }
   }
-  return meilleur;
+  return { rapprochement: meilleur, rejet };
 }
 
 // ---------------------------------------------------------------- Score
@@ -463,19 +523,23 @@ export interface StatistiquesAcheteurs {
   ventesFenetre: number;
   rapprocheesAdresse: number;
   rapprocheesGeo: number;
+  /** Rapprochements par adresse refusés (autre commune hors repli 200 m), avant repli géographique. */
+  rejeteesCommune: number;
+  /** Rapprochements par adresse refusés (points à plus de 200 m), avant repli géographique. */
+  rejeteesDistance: number;
   /** Ventes dont le DPE le plus récent tombe dans la fenêtre autour de la vente. */
   dpeDansFenetre: number;
   cibles: number;
 }
 
 export function statistiquesVides(): StatistiquesAcheteurs {
-  return { ventesMaisons: 0, ventesFenetre: 0, rapprocheesAdresse: 0, rapprocheesGeo: 0, dpeDansFenetre: 0, cibles: 0 };
+  return { ventesMaisons: 0, ventesFenetre: 0, rapprocheesAdresse: 0, rapprocheesGeo: 0, rejeteesCommune: 0, rejeteesDistance: 0, dpeDansFenetre: 0, cibles: 0 };
 }
 
 function cleVente(v: VenteDvf): string {
   const numero = normaliserNumero(v.numero, v.suffixe);
   return (
-    cleRapprochement(numero, v.voie, v.codePostal) ??
+    cleRapprochement(numero, v.voie, v.codePostal, v.codeCommune) ??
     `${v.codeCommune}|${numero}|${normaliserVoie(v.voie)}|${v.position ? cellule(v.position) : v.idMutation}`
   );
 }
@@ -504,7 +568,9 @@ export function ciblerAcheteurs(
 
   const parDpe = new Map<string, AcheteurCible>();
   for (const v of dernieres.values()) {
-    const r = rapprocher(v, index, p.distanceMaxM);
+    const { rapprochement: r, rejet } = rapprocherDetail(v, index, p.distanceMaxM);
+    if (rejet === 'COMMUNE') s.rejeteesCommune += 1;
+    if (rejet === 'DISTANCE') s.rejeteesDistance += 1;
     if (!r) continue;
     if (r.mode === 'ADRESSE') s.rapprocheesAdresse += 1;
     else s.rapprocheesGeo += 1;

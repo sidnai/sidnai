@@ -1313,6 +1313,8 @@ model Vague {
   statut       VagueStatut @default(BROUILLON)
   prevueLe     DateTime?
   distribueeLe DateTime?
+  /// Adresses affectées directement (canal 2) au passage en DISTRIBUEE, hors adresses d'une rue de la vague : figé pour le bilan
+  envoisDirects Int?
   notes        String?
   createdById  String
   createdAt    DateTime    @default(now())

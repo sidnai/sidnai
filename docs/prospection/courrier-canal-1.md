@@ -39,8 +39,8 @@ d'un organisme public.
 > disposez d'un délai de rétractation de 14 jours après la signature.
 >
 > *[RAISON SOCIALE] est une entreprise privée. Ce courrier n'émane ni de l'État,
-> ni de l'ANAH, ni de France Rénov'. Le conseil public et gratuit est
-> disponible sur france-renov.gouv.fr et au 0 808 800 700.*
+> ni de l'ANAH, ni de France Rénov'. Le service public France Rénov' peut
+> aussi vous conseiller : france-renov.gouv.fr, 0 808 800 700.*
 >
 > *Sélection des rues : base publique des diagnostics de performance
 > énergétique (ADEME) et données carroyées de l'INSEE, Licence Ouverte. Aucune
@@ -90,8 +90,8 @@ d'un organisme public.
 > (cnil.fr).
 >
 > *[RAISON SOCIALE] est une entreprise privée. Ce courrier n'émane ni de l'État,
-> ni de l'ANAH, ni de France Rénov' (conseil public gratuit :
-> france-renov.gouv.fr, 0 808 800 700).*
+> ni de l'ANAH, ni de France Rénov'. Le service public France Rénov' peut
+> aussi vous conseiller : france-renov.gouv.fr, 0 808 800 700.*
 
 ---
 

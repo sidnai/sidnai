@@ -7,7 +7,16 @@ import { prisma } from '@/lib/db';
 import { requireUser } from '@/lib/auth/session';
 import { assertCan } from '@/lib/auth/rbac';
 import { audit } from '@/lib/server/audit';
-import { cleAdresse, transitionVagueAutorisee, vagueModifiable } from '@/lib/prospection/crm';
+import { Prisma } from '@prisma/client';
+import { departementDepuisCodePostal } from '@/lib/geo';
+import {
+  MAX_SUGGESTIONS_OPPOSITION,
+  cleAdresse,
+  requeteSuggestionsOpposition,
+  transitionVagueAutorisee,
+  vagueModifiable,
+} from '@/lib/prospection/crm';
+import { compterDirectes } from '@/lib/server/bilan-vagues';
 import { lireFiltres, whereZones } from './commun';
 
 async function utilisateur() {
@@ -31,6 +40,24 @@ function avecMessage(chemin: string, message: string): string {
 
 function revaliderTout() {
   revalidatePath('/prospection', 'layout');
+}
+
+/**
+ * Adresses des rues `codes` déjà affectées directement à une AUTRE vague que
+ * `vagueId`. Règle retenue (la plus simple et la plus sûre) : elles restent
+ * dans leur vague d'affectation directe et sont EXCLUES de l'export
+ * d'adresses de cette vague-ci (voir adressesExportVague) ; on se contente
+ * d'en avertir l'utilisateur au moment de l'ajout de la rue.
+ */
+async function dejaAffecteesAilleurs(codes: string[], vagueId: string): Promise<number> {
+  if (codes.length === 0) return 0;
+  return prisma.adresseProspection.count({ where: { codeZone: { in: codes }, vagueId: { not: null }, NOT: { vagueId } } });
+}
+
+function avertissementAilleurs(n: number): string {
+  return n > 0
+    ? ` ${n.toLocaleString('fr-FR')} adresse(s) de ces rues sont déjà affectées directement à une autre vague : elles restent dans celle-ci et sont exclues de l’export d’adresses de cette vague.`
+    : '';
 }
 
 async function vagueOuverte(vagueId: string) {
@@ -66,7 +93,10 @@ export async function actionGroupeeZones(formData: FormData): Promise<void> {
     if (!vagueId) redirect(avecMessage(retour, 'Choisissez une vague.'));
     const vague = await vagueOuverte(vagueId);
     n = (await prisma.zoneProspection.updateMany({ where: cible, data: { vagueId: vague.id, statut: 'PLANIFIEE' } })).count;
-    await audit({ userId: user.id, action: 'PROSPECTION_ZONES_VAGUE', entity: 'Vague', entityId: vague.id, after: { codes, ajoutees: n } });
+    const ailleurs = await dejaAffecteesAilleurs(codes, vague.id);
+    await audit({ userId: user.id, action: 'PROSPECTION_ZONES_VAGUE', entity: 'Vague', entityId: vague.id, after: { codes, ajoutees: n, adressesDejaAilleurs: ailleurs } });
+    revaliderTout();
+    redirect(avecMessage(retour, `${n.toLocaleString('fr-FR')} rue(s) mise(s) à jour.${avertissementAilleurs(ailleurs)}`));
   } else {
     const statut = operation === 'EXCLURE' ? 'EXCLUE' : 'A_TRAITER';
     n = (await prisma.zoneProspection.updateMany({ where: cible, data: { statut, vagueId: null } })).count;
@@ -106,15 +136,16 @@ export async function ajouterPremieresRues(formData: FormData): Promise<void> {
       data: { vagueId: vague.id, statut: 'PLANIFIEE' },
     })
   ).count;
+  const ailleurs = await dejaAffecteesAilleurs(codes, vague.id);
   await audit({
     userId: user.id,
     action: 'PROSPECTION_ZONES_VAGUE',
     entity: 'Vague',
     entityId: vague.id,
-    after: { filtres, codes, ajoutees: n },
+    after: { filtres, codes, ajoutees: n, adressesDejaAilleurs: ailleurs },
   });
   revaliderTout();
-  redirect(avecMessage(retour, `${n.toLocaleString('fr-FR')} rue(s) ajoutée(s) à « ${vague.nom} ».`));
+  redirect(avecMessage(retour, `${n.toLocaleString('fr-FR')} rue(s) ajoutée(s) à « ${vague.nom} ».${avertissementAilleurs(ailleurs)}`));
 }
 
 const schemaZone = z.object({
@@ -162,7 +193,14 @@ export async function ajouterZoneAVague(formData: FormData): Promise<void> {
       data: { vagueId: vague.id, statut: 'PLANIFIEE' },
     })
   ).count;
-  await audit({ userId: user.id, action: 'PROSPECTION_ZONES_VAGUE', entity: 'Vague', entityId: vague.id, after: { codes: [codeZone], ajoutees: n } });
+  const ailleurs = await dejaAffecteesAilleurs([codeZone], vague.id);
+  await audit({
+    userId: user.id,
+    action: 'PROSPECTION_ZONES_VAGUE',
+    entity: 'Vague',
+    entityId: vague.id,
+    after: { codes: [codeZone], ajoutees: n, adressesDejaAilleurs: ailleurs },
+  });
   revaliderTout();
 }
 
@@ -216,7 +254,9 @@ const schemaStatutVague = z.object({
 
 /**
  * Fait avancer une vague. Au passage en DISTRIBUEE, la date est posée sur la
- * vague et sur chacune de ses rues, qui passent en statut DISTRIBUEE.
+ * vague et sur chacune de ses rues, qui passent en statut DISTRIBUEE, et le
+ * nombre d'envois directs (adresses affectées directement, hors adresses
+ * d'une rue de la vague) est figé dans `envoisDirects`.
  */
 export async function changerStatutVague(formData: FormData): Promise<void> {
   const user = await utilisateur();
@@ -226,15 +266,17 @@ export async function changerStatutVague(formData: FormData): Promise<void> {
     throw new Error(`Passage de ${vague.statut} à ${statut} non autorisé.`);
   }
   const maintenant = new Date();
+  let envoisDirects: number | undefined;
   if (statut === 'DISTRIBUEE') {
+    envoisDirects = (await compterDirectes([id])).get(id) ?? 0;
     await prisma.$transaction([
-      prisma.vague.update({ where: { id }, data: { statut, distribueeLe: maintenant } }),
+      prisma.vague.update({ where: { id }, data: { statut, distribueeLe: maintenant, envoisDirects } }),
       prisma.zoneProspection.updateMany({ where: { vagueId: id }, data: { statut: 'DISTRIBUEE', distribueeLe: maintenant } }),
     ]);
   } else {
     await prisma.vague.update({ where: { id }, data: { statut } });
   }
-  await audit({ userId: user.id, action: 'PROSPECTION_VAGUE_STATUT', entity: 'Vague', entityId: id, before: vague, after: { statut } });
+  await audit({ userId: user.id, action: 'PROSPECTION_VAGUE_STATUT', entity: 'Vague', entityId: id, before: vague, after: { statut, envoisDirects } });
   revaliderTout();
 }
 
@@ -261,15 +303,61 @@ const schemaOpposition = z.object({
   motif: z.enum(MOTIFS),
 });
 
+export interface SuggestionOpposition {
+  id: string;
+  adresse: string;
+}
+
+export interface EtatOpposition {
+  erreur?: string;
+  /** Adresses importées supprimées par la dernière inscription */
+  retirees?: number;
+  /** Aide à la saisie : adresses de la base dont l'adresse normalisée contient la saisie */
+  suggestions?: SuggestionOpposition[];
+  /** Recherche faite sans résultat */
+  rechercheVide?: boolean;
+}
+
+/**
+ * Jusqu'à 10 adresses de la base dont l'adresse normalisée (même règle que
+ * normaliserAdresse) CONTIENT la saisie normalisée, dans le même code postal
+ * s'il est saisi (filtre indexé par département).
+ */
+async function suggestionsOpposition(saisie: string): Promise<SuggestionOpposition[]> {
+  const { codePostal, motifs } = requeteSuggestionsOpposition(saisie);
+  const departement = codePostal ? departementDepuisCodePostal(codePostal) : null;
+  for (const motif of motifs) {
+    // Motif réduit à [a-z0-9 ] par normaliserAdresse : aucun caractère spécial de LIKE.
+    const like = `%${motif}%`;
+    const lignes = await prisma.$queryRaw<SuggestionOpposition[]>`
+      SELECT id, adresse FROM "AdresseProspection"
+       WHERE ${codePostal && departement ? Prisma.sql`departement = ${departement} AND "codePostal" = ${codePostal} AND` : Prisma.empty}
+             trim(regexp_replace(
+               translate(lower(adresse), 'àáâãäåāçćèéêëēìíîïīñòóôõöōùúûüūýÿœæ', 'aaaaaaacceeeeeiiiiinoooooouuuuuyy  '),
+               '[^a-z0-9]+', ' ', 'g')) LIKE ${like}
+       ORDER BY adresse
+       LIMIT ${MAX_SUGGESTIONS_OPPOSITION}`;
+    if (lignes.length) return lignes;
+  }
+  return [];
+}
+
 /**
  * Inscrit une adresse sur la liste d'opposition (RGPD art. 21) : seule son
  * empreinte est conservée, et les adresses importées correspondantes sont
- * supprimées. L'adresse saisie n'est ni stockée ni journalisée.
+ * supprimées. L'adresse saisie n'est ni stockée ni journalisée. Si aucune
+ * adresse importée ne correspond exactement, propose les adresses proches
+ * de la base (aide à la saisie), à cocher. Bouton « Chercher » : recherche
+ * seule, sans inscription.
  */
-export async function enregistrerOpposition(formData: FormData): Promise<void> {
+export async function enregistrerOpposition(_prev: EtatOpposition, formData: FormData): Promise<EtatOpposition> {
   const user = await utilisateur();
   const parse = schemaOpposition.safeParse({ adresse: formData.get('adresse') ?? '', motif: formData.get('motif') });
-  if (!parse.success) redirect(avecMessage('/prospection/opposition', parse.error.issues[0]?.message ?? 'Saisie invalide.'));
+  if (!parse.success) return { erreur: parse.error.issues[0]?.message ?? 'Saisie invalide.' };
+  if (formData.get('mode') === 'CHERCHER') {
+    const suggestions = await suggestionsOpposition(parse.data.adresse);
+    return { suggestions, rechercheVide: suggestions.length === 0 };
+  }
   const cle = cleAdresse(parse.data.adresse);
   const [, supprimees] = await prisma.$transaction([
     prisma.oppositionAdresse.upsert({
@@ -287,5 +375,37 @@ export async function enregistrerOpposition(formData: FormData): Promise<void> {
     after: { motif: parse.data.motif, adressesSupprimees: supprimees.count },
   });
   revaliderTout();
-  redirect(`/prospection/opposition?retirees=${supprimees.count}`);
+  if (supprimees.count > 0) return { retirees: supprimees.count };
+  const suggestions = await suggestionsOpposition(parse.data.adresse);
+  return { retirees: 0, suggestions, rechercheVide: suggestions.length === 0 };
+}
+
+const schemaOppositionSuggestions = z.object({
+  ids: z.array(z.string().min(1).max(40)).min(1, 'Cochez au moins une adresse.').max(MAX_SUGGESTIONS_OPPOSITION),
+  motif: z.enum(MOTIFS),
+});
+
+/** Inscrit sur la liste d'opposition les adresses cochées parmi les suggestions. */
+export async function opposerSuggestions(_prev: EtatOpposition, formData: FormData): Promise<EtatOpposition> {
+  const user = await utilisateur();
+  const parse = schemaOppositionSuggestions.safeParse({ ids: formData.getAll('ids'), motif: formData.get('motif') });
+  if (!parse.success) return { erreur: parse.error.issues[0]?.message ?? 'Saisie invalide.' };
+  const adresses = await prisma.adresseProspection.findMany({ where: { id: { in: parse.data.ids } }, select: { cle: true } });
+  const cles = [...new Set(adresses.map((a) => a.cle))];
+  if (cles.length === 0) return { erreur: 'Adresses introuvables (déjà retirées ?).' };
+  const [, supprimees] = await prisma.$transaction([
+    prisma.oppositionAdresse.createMany({ data: cles.map((cle) => ({ cle, motif: parse.data.motif })), skipDuplicates: true }),
+    prisma.adresseProspection.deleteMany({ where: { cle: { in: cles } } }),
+  ]);
+  for (const cle of cles) {
+    await audit({
+      userId: user.id,
+      action: 'PROSPECTION_OPPOSITION',
+      entity: 'OppositionAdresse',
+      entityId: cle,
+      after: { motif: parse.data.motif, depuis: 'SUGGESTION' },
+    });
+  }
+  revaliderTout();
+  return { retirees: supprimees.count };
 }

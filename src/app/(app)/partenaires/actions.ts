@@ -9,7 +9,14 @@ import { requireUser } from '@/lib/auth/session';
 import { assertCan, opportunityScope } from '@/lib/auth/rbac';
 import { audit } from '@/lib/server/audit';
 import { getCrmSettings } from '@/lib/server/settings';
-import { STATUTS_OPPORTUNITE_SIGNES, TYPES_PARTENAIRE, genererCodePartenaire } from '@/lib/prospection/partenaires';
+import {
+  STATUTS_OPPORTUNITE_SIGNES,
+  TYPES_PARTENAIRE,
+  champsRenseignes,
+  genererCodePartenaire,
+  journalModificationPartenaire,
+  nomParrain,
+} from '@/lib/prospection/partenaires';
 
 async function utilisateur() {
   const user = await requireUser();
@@ -93,7 +100,8 @@ export async function creerPartenaire(formData: FormData): Promise<void> {
     action: 'PARTENAIRE_CREATION',
     entity: 'Partenaire',
     entityId: partenaire.id,
-    after: { code, nom: d.nom, type: d.type, conventionSigneeLe: d.conventionSigneeLe, conditions: d.conditions },
+    // Coordonnées : seule la liste des champs renseignés est journalisée, jamais leurs valeurs.
+    after: { code, nom: d.nom, type: d.type, conventionSigneeLe: d.conventionSigneeLe, conditions: d.conditions, ...champsRenseignes(d) },
   });
   revalidatePath('/partenaires');
   redirect(avecMessage(`/partenaires/${partenaire.id}`, `Partenaire créé, code ${code}.`));
@@ -113,17 +121,8 @@ export async function modifierPartenaire(formData: FormData): Promise<void> {
     action: 'PARTENAIRE_MODIFICATION',
     entity: 'Partenaire',
     entityId: id,
-    before: {
-      nom: avant.nom,
-      contactNom: avant.contactNom,
-      telephone: avant.telephone,
-      email: avant.email,
-      adresse: avant.adresse,
-      conventionSigneeLe: avant.conventionSigneeLe,
-      conditions: avant.conditions,
-      notes: avant.notes,
-    },
-    after: d,
+    // Coordonnées (téléphone, e-mail, contact, adresse) et notes : liste des champs modifiés, sans valeurs.
+    ...journalModificationPartenaire(avant, d),
   });
   revalidatePath('/partenaires');
   revalidatePath(`/partenaires/${id}`);
@@ -171,7 +170,7 @@ export async function creerParrainage(formData: FormData): Promise<void> {
         },
       },
     },
-    select: { id: true, firstName: true, lastName: true },
+    select: { id: true },
   });
   if (!client) redirect(avecMessage('/partenaires/nouveau', 'Client introuvable ou sans dossier signé.'));
 
@@ -187,7 +186,9 @@ export async function creerParrainage(formData: FormData): Promise<void> {
     const p = await prisma.partenaire.create({
       data: {
         code,
-        nom: `${client.firstName} ${client.lastName}`.trim(),
+        // Nom neutre : le nom du client ne doit pas apparaître hors de son périmètre
+        // (liste des partenaires, tableau de bord, kit).
+        nom: nomParrain(code),
         type: 'CLIENT_PARRAIN',
         customerId: client.id,
       },

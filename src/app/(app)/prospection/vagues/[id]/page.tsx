@@ -4,7 +4,7 @@ import { prisma } from '@/lib/db';
 import { requireUser } from '@/lib/auth/session';
 import { assertCan } from '@/lib/auth/rbac';
 import { bilanVague, statutsSuivantsVague, vagueModifiable } from '@/lib/prospection/crm';
-import { STATUTS_OPPORTUNITE_SIGNES } from '@/lib/prospection/partenaires';
+import { bilansVagues } from '@/lib/server/bilan-vagues';
 import { Carte, LigneInfo, Vide } from '@/components/ui';
 import { changerStatutVague, retirerZoneDeVague, supprimerVague } from '../../actions';
 import { retirerAcheteursDeVague } from '../../acheteurs/actions';
@@ -47,47 +47,26 @@ export default async function PageVague({ params }: { params: Promise<{ id: stri
   if (!vague) notFound();
 
   const codes = vague.zones.map((z) => z.codeZone);
-  const [directes, nbDirectes, demandesDirectes] = await Promise.all([
+  // Adresses affectées directement, hors adresses d'une rue de la même vague
+  // (celles-ci partent avec leur rue, code QR de la rue).
+  const horsRueDeLaVague = { OR: [{ codeZone: null }, { zone: { vagueId: null } }, { zone: { vagueId: { not: id } } }] };
+  const [directes, { bilans, demandes }, nbAdresses, nbAutreVague] = await Promise.all([
     prisma.adresseProspection.findMany({
-      where: { vagueId: id },
+      where: { vagueId: id, ...horsRueDeLaVague },
       orderBy: [{ score: 'desc' }, { id: 'asc' }],
       take: 50,
       select: { id: true, adresse: true, dateAchat: true, etiquette: true, score: true },
     }),
-    prisma.adresseProspection.count({ where: { vagueId: id } }),
-    prisma.prospect.count({ where: { codeZone: codeQrAcheteurs(id) } }),
-  ]);
-  const codeDirect = codeQrAcheteurs(id);
-  const [demandesBrutes, nbAdresses] = await Promise.all([
-    prisma.prospect.findMany({
-      where: { codeZone: { in: [...codes, codeDirect] } },
-      select: { codeZone: true, status: true, opportunityId: true },
-    }),
+    bilansVagues([{ id, envoisDirects: vague.envoisDirects }]),
     codes.length ? prisma.adresseProspection.count({ where: { codeZone: { in: codes } } }) : Promise.resolve(0),
+    // Adresses des rues de la vague déjà affectées directement à une autre vague : exclues de l'export.
+    codes.length
+      ? prisma.adresseProspection.count({ where: { codeZone: { in: codes }, vagueId: { not: null }, NOT: { vagueId: id } } })
+      : Promise.resolve(0),
   ]);
-  // Une demande convertie compte comme signée dès que son dossier l'est.
-  const idsOpp = demandesBrutes.map((d) => d.opportunityId).filter((x): x is string => !!x);
-  const oppSignees = new Set(
-    idsOpp.length
-      ? (
-          await prisma.opportunity.findMany({
-            where: { id: { in: idsOpp }, status: { in: [...STATUTS_OPPORTUNITE_SIGNES] } },
-            select: { id: true },
-          })
-        ).map((o) => o.id)
-      : [],
-  );
-  const demandes = demandesBrutes.map((d) => ({
-    codeZone: d.codeZone,
-    status: d.status,
-    signee: !!d.opportunityId && oppSignees.has(d.opportunityId),
-  }));
-  // Les adresses affectées directement (canal 2) comptent comme une « rue »
-  // virtuelle : un courrier par adresse, code QR DVF-<vague>.
-  const bilan = bilanVague(
-    [...vague.zones, ...(nbDirectes ? [{ codeZone: codeDirect, logements: nbDirectes, envois: null }] : [])],
-    demandes,
-  );
+  const b0 = bilans.get(id)!;
+  const { nbDirectes, codeDirect, bilan } = b0;
+  const demandesDirectes = demandes.filter((d) => d.codeZone === codeDirect).length;
   const s = STATUT_VAGUE[vague.statut]!;
   const modifiable = vagueModifiable(vague.statut);
   const suivants = statutsSuivantsVague(vague.statut);
@@ -111,6 +90,12 @@ export default async function PageVague({ params }: { params: Promise<{ id: stri
             valeur={vague.distribueeLe ? vague.distribueeLe.toLocaleDateString('fr-FR') : '—'}
           />
           <LigneInfo label="Adresses importées des rues" valeur={nf(nbAdresses)} />
+          {nbAutreVague > 0 && (
+            <p className="mt-1 text-xs text-ambre-700">
+              {nf(nbAutreVague)} adresse(s) de ces rues sont déjà affectées directement à une autre vague : elles sont exclues
+              de l’export de celle-ci (une maison ne reçoit qu’un courrier).
+            </p>
+          )}
           {vague.notes && <p className="mt-2 whitespace-pre-line text-sm text-encre-700">{vague.notes}</p>}
 
           {suivants.length > 0 && (
@@ -145,7 +130,9 @@ export default async function PageVague({ params }: { params: Promise<{ id: stri
           <LigneInfo label="Taux de réponse" valeur={taux(bilan.tauxReponse)} />
           <LigneInfo label="Taux de signature" valeur={taux(bilan.tauxSignature)} />
           <p className="mt-2 text-xs text-encre-500">
-            Envois = courriers déclarés par rue, à défaut le nombre de maisons cibles.
+            Envois = courriers déclarés par rue, à défaut le nombre de maisons cibles, plus un courrier par adresse affectée
+            directement
+            {b0.envoisDirects !== null ? ` (${nf(b0.envoisDirects)}, nombre figé à la distribution)` : ''}.
           </p>
         </Carte>
       </div>

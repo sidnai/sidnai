@@ -1,16 +1,9 @@
 import 'server-only';
 import Link from 'next/link';
-import { headers } from 'next/headers';
 import { loadSettings, settingString } from '@/lib/server/settings';
 import { baseUrlQr } from '@/lib/prospection/crm';
 
-/** Origine de la requête courante (derrière un proxy : en-têtes x-forwarded-*). */
-export async function origineRequete(): Promise<string> {
-  const h = await headers();
-  const hote = h.get('x-forwarded-host') ?? h.get('host') ?? 'localhost:3000';
-  const proto = h.get('x-forwarded-proto') ?? (hote.startsWith('localhost') || hote.startsWith('127.') ? 'http' : 'https');
-  return `${proto}://${hote}`;
-}
+import { origineRequete } from '@/lib/server/origine';
 
 /** Adresse du simulateur : PROSPECTION_URL_BASE, sinon origine + /eligibilite. */
 export async function baseSimulateur(origine?: string): Promise<string> {

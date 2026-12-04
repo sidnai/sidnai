@@ -8,6 +8,15 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const user = await requireUser();
 
   const initiales = `${user.firstName[0] ?? ''}${user.lastName[0] ?? ''}`.toUpperCase();
+  const liens = [
+    ...(can(user.role, 'prospect:manage')
+      ? [
+          { href: '/prospection', libelle: 'Prospection' },
+          { href: '/partenaires', libelle: 'Partenaires' },
+        ]
+      : []),
+    ...(can(user.role, 'admin:settings') ? [{ href: '/admin', libelle: 'Administration' }] : []),
+  ];
 
   return (
     <div className="min-h-dvh">
@@ -34,31 +43,36 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           </Link>
 
           <nav className="ml-auto flex items-center gap-1">
-            {can(user.role, 'prospect:manage') && (
-              <Link href="/prospection" className="btn btn-discret text-sm">
-                Prospection
+            {/* Liens visibles à partir de 640 px ; en dessous, ils passent dans le menu de l'avatar. */}
+            {liens.map((l) => (
+              <Link key={l.href} href={l.href} className="btn btn-discret hidden text-sm sm:inline-flex">
+                {l.libelle}
               </Link>
-            )}
-            {can(user.role, 'prospect:manage') && (
-              <Link href="/partenaires" className="btn btn-discret text-sm">
-                Partenaires
-              </Link>
-            )}
-            {can(user.role, 'admin:settings') && (
-              <Link href="/admin" className="btn btn-discret text-sm">
-                Administration
-              </Link>
-            )}
+            ))}
             <details className="relative">
-              <summary className="flex h-10 w-10 cursor-pointer list-none items-center justify-center rounded-full bg-encre-100 text-xs font-bold text-encre-700">
+              <summary
+                aria-label="Menu du compte"
+                className="flex h-10 w-10 cursor-pointer list-none items-center justify-center rounded-full bg-encre-100 text-xs font-bold text-encre-700"
+              >
                 {initiales}
               </summary>
-              <div className="carte absolute right-0 top-12 w-60 p-3">
+              <div className="carte absolute right-0 top-12 w-60 max-w-[calc(100vw-2rem)] p-3">
                 <p className="text-sm font-bold text-encre-900">
                   {user.firstName} {user.lastName}
                 </p>
                 <p className="mt-0.5 text-xs text-encre-500">{ROLE_LABELS[user.role]}</p>
                 <p className="mt-0.5 truncate text-xs text-encre-500">{user.email}</p>
+                {liens.length > 0 && (
+                  <ul className="mt-3 space-y-1 border-t border-encre-100 pt-3 sm:hidden">
+                    {liens.map((l) => (
+                      <li key={l.href}>
+                        <Link href={l.href} className="btn btn-discret w-full justify-start text-sm">
+                          {l.libelle}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 <form action={seDeconnecter} className="mt-3">
                   <button type="submit" className="btn btn-secondaire w-full text-sm">
                     Se déconnecter
