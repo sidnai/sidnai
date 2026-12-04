@@ -4,6 +4,7 @@ import { prisma } from '@/lib/db';
 import { requireUser } from '@/lib/auth/session';
 import { assertCan } from '@/lib/auth/rbac';
 import { bilanVague, statutsSuivantsVague, vagueModifiable } from '@/lib/prospection/crm';
+import { STATUTS_OPPORTUNITE_SIGNES } from '@/lib/prospection/partenaires';
 import { Carte, LigneInfo, Vide } from '@/components/ui';
 import { changerStatutVague, retirerZoneDeVague, supprimerVague } from '../../actions';
 import { retirerAcheteursDeVague } from '../../acheteurs/actions';
@@ -56,13 +57,37 @@ export default async function PageVague({ params }: { params: Promise<{ id: stri
     prisma.adresseProspection.count({ where: { vagueId: id } }),
     prisma.prospect.count({ where: { codeZone: codeQrAcheteurs(id) } }),
   ]);
-  const [demandes, nbAdresses] = await Promise.all([
-    codes.length
-      ? prisma.prospect.findMany({ where: { codeZone: { in: codes } }, select: { codeZone: true, status: true } })
-      : Promise.resolve([]),
+  const codeDirect = codeQrAcheteurs(id);
+  const [demandesBrutes, nbAdresses] = await Promise.all([
+    prisma.prospect.findMany({
+      where: { codeZone: { in: [...codes, codeDirect] } },
+      select: { codeZone: true, status: true, opportunityId: true },
+    }),
     codes.length ? prisma.adresseProspection.count({ where: { codeZone: { in: codes } } }) : Promise.resolve(0),
   ]);
-  const bilan = bilanVague(vague.zones, demandes);
+  // Une demande convertie compte comme signée dès que son dossier l'est.
+  const idsOpp = demandesBrutes.map((d) => d.opportunityId).filter((x): x is string => !!x);
+  const oppSignees = new Set(
+    idsOpp.length
+      ? (
+          await prisma.opportunity.findMany({
+            where: { id: { in: idsOpp }, status: { in: [...STATUTS_OPPORTUNITE_SIGNES] } },
+            select: { id: true },
+          })
+        ).map((o) => o.id)
+      : [],
+  );
+  const demandes = demandesBrutes.map((d) => ({
+    codeZone: d.codeZone,
+    status: d.status,
+    signee: !!d.opportunityId && oppSignees.has(d.opportunityId),
+  }));
+  // Les adresses affectées directement (canal 2) comptent comme une « rue »
+  // virtuelle : un courrier par adresse, code QR DVF-<vague>.
+  const bilan = bilanVague(
+    [...vague.zones, ...(nbDirectes ? [{ codeZone: codeDirect, logements: nbDirectes, envois: null }] : [])],
+    demandes,
+  );
   const s = STATUT_VAGUE[vague.statut]!;
   const modifiable = vagueModifiable(vague.statut);
   const suivants = statutsSuivantsVague(vague.statut);

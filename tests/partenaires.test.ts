@@ -250,3 +250,10 @@ describe('consentement thermographie', () => {
     for (const c of ['PRESSE', 'SITE', 'PARTENAIRE', null, undefined]) expect(texteConsentement(c)).toBe(TEXTE_CONSENTEMENT);
   });
 });
+
+describe('canal du courrier acheteurs DVF', () => {
+  it('reconnaît le code DVF-<vague>', () => {
+    expect(resoudreCanal({ codeZone: 'DVF-clx123' })).toBe('ACHETEURS_DVF');
+    expect(resoudreCanal({ codeZone: 'Z59104-YYH276' })).toBe('COURRIER_DPE');
+  });
+});

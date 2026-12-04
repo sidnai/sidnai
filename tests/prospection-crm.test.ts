@@ -51,4 +51,10 @@ describe('module Prospection du CRM', () => {
     expect(vagueModifiable('VALIDEE')).toBe(true);
     expect(vagueModifiable('DISTRIBUEE')).toBe(false);
   });
+
+  it('compte une demande signée via son dossier', () => {
+    const b = bilanVague([{ codeZone: 'A', logements: 10, envois: null }], [{ codeZone: 'A', status: 'QUALIFIE', signee: true }]);
+    expect(b.signes).toBe(1);
+    expect(b.qualifies).toBe(1);
+  });
 });

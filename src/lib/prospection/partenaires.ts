@@ -137,6 +137,8 @@ export function resoudreCanal(entree: {
   const fixe = canalPublicAutorise(entree.canalChamp);
   if (fixe) return fixe;
   if (entree.typePartenaire) return canalDuType(entree.typePartenaire);
+  // Courrier adressé du canal 2 : le QR porte DVF-<id de vague> (voir dvf.ts).
+  if (entree.codeZone?.startsWith('DVF-')) return 'ACHETEURS_DVF';
   if (entree.codeZone) return 'COURRIER_DPE';
   return 'SITE';
 }

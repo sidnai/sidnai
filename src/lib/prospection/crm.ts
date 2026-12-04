@@ -45,14 +45,14 @@ const QUALIFIES = new Set(['QUALIFIE', 'SIGNE']);
  */
 export function bilanVague(
   zones: ReadonlyArray<{ codeZone: string; logements: number; envois: number | null }>,
-  demandes: ReadonlyArray<{ codeZone: string | null; status: string }>,
+  demandes: ReadonlyArray<{ codeZone: string | null; status: string; /** opportunité liée signée */ signee?: boolean }>,
 ): BilanVague {
   const codes = new Set(zones.map((z) => z.codeZone));
   const envois = zones.reduce((s, z) => s + (z.envois ?? z.logements), 0);
   const liees = demandes.filter((d) => d.codeZone && codes.has(d.codeZone));
   const reponses = liees.length;
-  const qualifies = liees.filter((d) => QUALIFIES.has(d.status)).length;
-  const signes = liees.filter((d) => d.status === 'SIGNE').length;
+  const qualifies = liees.filter((d) => QUALIFIES.has(d.status) || d.signee).length;
+  const signes = liees.filter((d) => d.status === 'SIGNE' || d.signee).length;
   const taux = (n: number) => (envois > 0 ? Math.round((n / envois) * 10000) / 100 : null);
   return { envois, reponses, qualifies, signes, tauxReponse: taux(reponses), tauxSignature: taux(signes) };
 }
