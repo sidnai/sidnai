@@ -80,7 +80,14 @@ export function estCanalLead(valeur: unknown): valeur is CanalLead {
   return typeof valeur === 'string' && (CANAUX_LEAD as readonly string[]).includes(valeur);
 }
 
-/** Canal attribué à une demande venue par le lien d'un partenaire de ce type. */
+/**
+ * Canal attribué à une demande venue par le lien d'un partenaire de ce type.
+ *
+ * COLLECTIVITE → PARTENAIRE : l'énumération CanalLead n'a pas de canal
+ * « collectivité » ; une mairie ou une communauté de communes qui relaie
+ * l'information est un partenaire apporteur comme un autre pour le pilotage
+ * (le type du partenaire reste consultable sur sa fiche).
+ */
 export function canalDuType(type: TypePartenaire): CanalLead {
   switch (type) {
     case 'CLIENT_PARRAIN':
@@ -89,14 +96,35 @@ export function canalDuType(type: TypePartenaire): CanalLead {
       return 'CSE';
     case 'ASSOCIATION':
       return 'ASSOCIATION';
+    case 'PRESSE':
+      return 'PRESSE';
+    case 'COLLECTIVITE':
+      return 'PARTENAIRE';
     default:
       return 'PARTENAIRE';
   }
 }
 
 /**
+ * Canaux qu'une page PUBLIQUE peut fixer (champ caché `canal`, paramètre ?c=).
+ * Liste blanche volontairement courte : une valeur venue du navigateur ne doit
+ * jamais permettre de s'attribuer un canal bonifié (PARRAINAGE +4,
+ * PARTENAIRE +3) ni de fausser le pilotage. Les autres canaux se déduisent
+ * côté serveur (partenaire actif, code zone).
+ */
+export const CANAUX_FIXABLES_PUBLIC = ['PRESSE', 'THERMOGRAPHIE'] as const satisfies readonly CanalLead[];
+export type CanalFixablePublic = (typeof CANAUX_FIXABLES_PUBLIC)[number];
+
+export function canalPublicAutorise(valeur: unknown): CanalFixablePublic | null {
+  return typeof valeur === 'string' && (CANAUX_FIXABLES_PUBLIC as readonly string[]).includes(valeur)
+    ? (valeur as CanalFixablePublic)
+    : null;
+}
+
+/**
  * Canal final d'une demande du simulateur :
- * 1. celui du champ caché s'il est valide ;
+ * 1. celui du champ caché s'il est dans la liste blanche CANAUX_FIXABLES_PUBLIC
+ *    (toute autre valeur est ignorée) ;
  * 2. sinon, d'après le type du partenaire actif trouvé par son code ;
  * 3. sinon COURRIER_DPE si un code zone est présent ;
  * 4. sinon SITE.
@@ -106,7 +134,8 @@ export function resoudreCanal(entree: {
   typePartenaire?: TypePartenaire | null;
   codeZone?: string | null;
 }): CanalLead {
-  if (estCanalLead(entree.canalChamp)) return entree.canalChamp;
+  const fixe = canalPublicAutorise(entree.canalChamp);
+  if (fixe) return fixe;
   if (entree.typePartenaire) return canalDuType(entree.typePartenaire);
   if (entree.codeZone) return 'COURRIER_DPE';
   return 'SITE';
@@ -150,22 +179,51 @@ export interface StatsPartenaire {
 const QUALIFIEES: readonly ProspectStatus[] = ['QUALIFIE', 'SIGNE'];
 
 /**
- * Agrège un groupBy Prospect(partenaireId, status) en statistiques par
- * partenaire. « Qualifiées » inclut les signées, comme le bilan des vagues.
+ * Une demande est signée si son statut est SIGNE, OU si elle a été convertie
+ * en dossier (opportunityId) dont l'opportunité a atteint un statut signé :
+ * après conversion, le suivi se fait sur l'opportunité et le statut de la
+ * demande reste souvent « Qualifié ».
  */
-export function statsParPartenaire(
-  lignes: ReadonlyArray<{ partenaireId: string | null; status: ProspectStatus; nombre: number }>,
-): Map<string, StatsPartenaire> {
-  const stats = new Map<string, StatsPartenaire>();
+export function estDemandeSignee(status: ProspectStatus | string, statutOpportunite?: OpportunityStatus | string | null): boolean {
+  return status === 'SIGNE' || (!!statutOpportunite && (STATUTS_OPPORTUNITE_SIGNES as readonly string[]).includes(statutOpportunite));
+}
+
+/** Ligne agrégée : nombre de demandes par clé, statut et « opportunité signée ». */
+export interface LigneStats<K extends string = string> {
+  cle: K | null;
+  status: ProspectStatus | string;
+  /** L'opportunité liée (opportunityId) est dans STATUTS_OPPORTUNITE_SIGNES. */
+  opportuniteSignee?: boolean;
+  nombre: number;
+}
+
+/**
+ * Agrège des lignes (clé, statut, opportunité signée, nombre) en
+ * statistiques par clé (partenaire, canal…). « Qualifiées » inclut les
+ * signées, comme le bilan des vagues ; « signées » suit estDemandeSignee.
+ */
+export function agregerStats<K extends string>(lignes: ReadonlyArray<LigneStats<K>>): Map<K, StatsPartenaire> {
+  const stats = new Map<K, StatsPartenaire>();
   for (const l of lignes) {
-    if (!l.partenaireId) continue;
-    const s = stats.get(l.partenaireId) ?? { demandes: 0, qualifiees: 0, signees: 0 };
+    if (!l.cle) continue;
+    const s = stats.get(l.cle) ?? { demandes: 0, qualifiees: 0, signees: 0 };
+    const signee = estDemandeSignee(l.status, l.opportuniteSignee ? 'SIGNE' : null);
     s.demandes += l.nombre;
-    if (QUALIFIEES.includes(l.status)) s.qualifiees += l.nombre;
-    if (l.status === 'SIGNE') s.signees += l.nombre;
-    stats.set(l.partenaireId, s);
+    if (signee || QUALIFIEES.includes(l.status as ProspectStatus)) s.qualifiees += l.nombre;
+    if (signee) s.signees += l.nombre;
+    stats.set(l.cle, s);
   }
   return stats;
+}
+
+/**
+ * Statistiques par partenaire depuis des lignes (partenaireId, statut,
+ * opportunité signée, nombre) — voir src/lib/server/stats-demandes.ts.
+ */
+export function statsParPartenaire(
+  lignes: ReadonlyArray<{ partenaireId: string | null; status: ProspectStatus | string; opportuniteSignee?: boolean; nombre: number }>,
+): Map<string, StatsPartenaire> {
+  return agregerStats(lignes.map((l) => ({ cle: l.partenaireId, status: l.status, opportuniteSignee: l.opportuniteSignee, nombre: l.nombre })));
 }
 
 // ------------------------------------------------------------------ libellés et kit
@@ -247,7 +305,7 @@ export function texteKit(type: TypePartenaire): TexteKit {
     case 'CSE':
       return {
         ...base,
-        titre: 'Avantage salarié : faites étudier votre projet de pompe à chaleur',
+        titre: 'Information proposée par votre CSE : faites étudier votre projet de pompe à chaleur',
         sousTitre: 'Une vérification en ligne, puis le rappel d’un conseiller si vous le demandez.',
       };
     case 'ASSOCIATION':
@@ -289,4 +347,40 @@ export function texteKit(type: TypePartenaire): TexteKit {
 export function ouACompleter(valeur: string | null | undefined): string {
   const v = valeur?.trim();
   return v ? v : 'à compléter';
+}
+
+// ------------------------------------------------------------------ bandeau public
+
+export interface TexteBandeau {
+  titre: string;
+  detail: string;
+}
+
+/**
+ * Bandeau affiché sur les pages publiques (/eligibilite, /thermographie)
+ * quand le lien porte un code partenaire. Le nom du partenaire n'y figure que
+ * si `texteKit(type).afficherPartenaire` est vrai : ni le client parrain (le
+ * lien circule) ni une collectivité (pas de nom d'organisme public sur une
+ * page commerciale) ne sont nommés.
+ */
+export function texteBandeau(type: TypePartenaire, nom: string, raison: string): TexteBandeau {
+  if (type === 'CLIENT_PARRAIN') {
+    return {
+      titre: `Sur recommandation d’un client de ${raison}`,
+      detail: `Le service et le rappel sont assurés par ${raison}. La personne qui vous a recommandé ne reçoit pas vos coordonnées.`,
+    };
+  }
+  if (!texteKit(type).afficherPartenaire) {
+    return {
+      titre: 'Information relayée localement',
+      detail: `Le service et le rappel sont assurés par ${raison}. L’organisme qui a relayé cette information ne reçoit pas vos coordonnées.`,
+    };
+  }
+  if (!nom.trim()) {
+    return { titre: 'Information relayée localement', detail: `Le service et le rappel sont assurés par ${raison}.` };
+  }
+  return {
+    titre: `En partenariat avec ${nom}`,
+    detail: `Le service et le rappel sont assurés par ${raison}. ${nom} ne reçoit pas vos coordonnées : seules des statistiques globales (nombre de demandes) lui sont communiquées.`,
+  };
 }

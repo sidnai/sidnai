@@ -4,6 +4,7 @@ import { TEXTE_CONSENTEMENT } from './consentement';
 import { FormulaireSimulateur } from './formulaire';
 import { BandeauPartenaire } from './bandeau';
 import { partenaireActifParCode } from './partenaire';
+import { canalPublicAutorise } from '@/lib/prospection/partenaires';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Pompe à chaleur : vérifiez votre éligibilité — Groupe FOURIER' };
@@ -17,10 +18,13 @@ export const metadata = { title: 'Pompe à chaleur : vérifiez votre éligibilit
 export default async function PageEligibilite({
   searchParams,
 }: {
-  searchParams: Promise<{ z?: string; p?: string }>;
+  searchParams: Promise<{ z?: string; p?: string; c?: string }>;
 }) {
-  const { z, p } = await searchParams;
+  const { z, p, c } = await searchParams;
   const codeZone = /^[A-Z0-9-]{1,40}$/i.test(z ?? '') ? z! : '';
+  // ?c= (ex. c=PRESSE depuis le widget) : seuls les canaux de la liste blanche
+  // publique sont retenus ; toute autre valeur est ignorée (revérifié côté serveur).
+  const canal = canalPublicAutorise(c) ?? undefined;
   const [settings, partenaire] = await Promise.all([
     loadSettings().catch(() => new Map<string, string>()),
     partenaireActifParCode(typeof p === 'string' ? p : null).catch(() => null),
@@ -40,14 +44,15 @@ export default async function PageEligibilite({
           Remplacer votre chaudière par une pompe à chaleur
         </h1>
         <p className="mt-2 text-center text-sm text-encre-600">
-          Pour les foyers aux revenus modestes et très modestes, la prime CEE et, selon les cas, MaPrimeRénov&apos;
-          financent une grande partie des travaux. Vérifiez en 2 minutes.
+          Les foyers aux revenus modestes et très modestes peuvent avoir droit à la prime CEE et, selon les cas, à
+          MaPrimeRénov&apos;. Le montant dépend de vos revenus et de votre logement. Vérifiez en 2 minutes.
         </p>
 
         <div className="carte mt-6 p-5">
           <FormulaireSimulateur
             codeZone={codeZone}
             consentement={TEXTE_CONSENTEMENT}
+            canal={canal}
             codePartenaire={partenaire?.code}
           />
         </div>
@@ -56,7 +61,7 @@ export default async function PageEligibilite({
           <p>
             {raison} est une entreprise privée{siret ? ` (SIRET ${siret})` : ''}
             {rge ? `, qualification RGE ${rge}` : ''}. Ce service n’émane ni de l’État, ni de l’ANAH, ni de France
-            Rénov&apos;. Conseil public gratuit : france-renov.gouv.fr — 0 808 800 700.
+            Rénov&apos;. Le service public France Rénov&apos; peut aussi vous conseiller : france-renov.gouv.fr
           </p>
           <p>
             Vos droits (accès, rectification, effacement, opposition) : contactez {raison}. Réclamation : cnil.fr.

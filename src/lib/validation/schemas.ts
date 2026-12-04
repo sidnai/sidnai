@@ -46,7 +46,7 @@ export const logementSchema = z.object({
     .enum(['TRES_BONNE', 'BONNE', 'MOYENNE', 'FAIBLE', 'TRES_FAIBLE', 'INCONNU'])
     .nullable(),
   existingHeating: z
-    .enum(['CHAUDIERE_FIOUL', 'CHAUDIERE_GAZ', 'CHAUDIERE_BOIS', 'ELECTRIQUE', 'POMPE_A_CHALEUR', 'AUTRE', 'AUCUN'])
+    .enum(['CHAUDIERE_FIOUL', 'CHAUDIERE_GAZ', 'CHAUDIERE_GPL', 'CHAUDIERE_CHARBON', 'CHAUDIERE_BOIS', 'ELECTRIQUE', 'POMPE_A_CHALEUR', 'AUTRE', 'AUCUN'])
     .nullable(),
   emitterType: z
     .enum([

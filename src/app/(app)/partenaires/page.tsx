@@ -3,7 +3,8 @@ import { prisma } from '@/lib/db';
 import { requireUser } from '@/lib/auth/session';
 import { assertCan } from '@/lib/auth/rbac';
 import { Carte, Vide } from '@/components/ui';
-import { LIBELLE_TYPE, TYPES_PARTENAIRE, statsParPartenaire } from '@/lib/prospection/partenaires';
+import { LIBELLE_TYPE, TYPES_PARTENAIRE } from '@/lib/prospection/partenaires';
+import { statsDemandesPar } from '@/lib/server/stats-demandes';
 import { Message } from './commun';
 
 export const dynamic = 'force-dynamic';
@@ -14,17 +15,11 @@ export default async function PagePartenaires({ searchParams }: { searchParams: 
   assertCan(user.role, 'prospect:manage');
   const { message } = await searchParams;
 
-  const [partenaires, groupes] = await Promise.all([
+  const [partenaires, stats] = await Promise.all([
     prisma.partenaire.findMany({ orderBy: [{ actif: 'desc' }, { nom: 'asc' }] }),
-    prisma.prospect.groupBy({
-      by: ['partenaireId', 'status'],
-      where: { partenaireId: { not: null } },
-      _count: { _all: true },
-    }),
+    // Signées : statut SIGNE ou opportunité liée signée (une seule requête agrégée).
+    statsDemandesPar('partenaireId'),
   ]);
-  const stats = statsParPartenaire(
-    groupes.map((g) => ({ partenaireId: g.partenaireId, status: g.status, nombre: g._count._all })),
-  );
 
   return (
     <div className="space-y-5">
@@ -77,7 +72,7 @@ export default async function PagePartenaires({ searchParams }: { searchParams: 
                           <td className="py-2 pr-3 font-mono">{p.code}</td>
                           <td className="py-2 pr-3">
                             {p.conventionSigneeLe ? (
-                              <span className="badge badge-succes">Signée le {p.conventionSigneeLe.toLocaleDateString('fr-FR')}</span>
+                              <span className="badge badge-succes">Signée le {p.conventionSigneeLe.toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' })}</span>
                             ) : (
                               <span className="badge badge-alerte">Non signée</span>
                             )}

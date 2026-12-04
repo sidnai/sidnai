@@ -10,7 +10,22 @@ import { classifyIncomeProfile } from '@/lib/engines/aids';
 import type { IncomeProfile, IncomeThresholdRow } from '@/lib/engines/types';
 import type { Cents } from '@/lib/money';
 
-export type Chauffage = 'CHAUDIERE_FIOUL' | 'CHAUDIERE_GAZ' | 'ELECTRIQUE' | 'CHAUDIERE_BOIS' | 'POMPE_A_CHALEUR' | 'AUTRE';
+export type Chauffage =
+  | 'CHAUDIERE_FIOUL'
+  | 'CHAUDIERE_GAZ'
+  | 'CHAUDIERE_GPL'
+  | 'CHAUDIERE_CHARBON'
+  | 'ELECTRIQUE'
+  | 'CHAUDIERE_BOIS'
+  | 'POMPE_A_CHALEUR'
+  | 'AUTRE';
+
+/** Chauffages fossiles : verdict CIBLE possible (fioul, gaz, GPL / propane, charbon). */
+export const CHAUFFAGES_FOSSILES: readonly string[] = ['CHAUDIERE_FIOUL', 'CHAUDIERE_GAZ', 'CHAUDIERE_GPL', 'CHAUDIERE_CHARBON'];
+
+export function estChauffageFossile(chauffage: string): boolean {
+  return CHAUFFAGES_FOSSILES.includes(chauffage);
+}
 
 export interface ReponsesSimulateur {
   peopleCount: number;
@@ -50,7 +65,7 @@ export function evaluerSimulateur(r: ReponsesSimulateur, plafonds: readonly Inco
     return { verdict: 'A_ETUDIER', profil: profile, raisons: ['Barème de ressources indisponible : un conseiller vérifiera votre situation.'] };
   }
 
-  const fossile = r.chauffage === 'CHAUDIERE_FIOUL' || r.chauffage === 'CHAUDIERE_GAZ';
+  const fossile = estChauffageFossile(r.chauffage);
   const modeste = profile === 'BLEU' || profile === 'JAUNE';
   if (!r.proprietaireOccupant) raisons.push("L'offre s'adresse aux propriétaires qui occupent leur logement.");
   if (!r.maison) raisons.push("L'offre concerne les maisons individuelles.");

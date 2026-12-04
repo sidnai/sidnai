@@ -4,7 +4,8 @@ import { prisma } from '@/lib/db';
 import { requireUser } from '@/lib/auth/session';
 import { assertCan } from '@/lib/auth/rbac';
 import { Carte, LigneInfo } from '@/components/ui';
-import { LIBELLE_TYPE, statsParPartenaire, urlPartenaire } from '@/lib/prospection/partenaires';
+import { LIBELLE_TYPE, urlPartenaire } from '@/lib/prospection/partenaires';
+import { statsDemandesPar } from '@/lib/server/stats-demandes';
 import { basculerActivationPartenaire, modifierPartenaire } from '../actions';
 import { ChampsPartenaire } from '../champs';
 import { AvertissementConvention, Message, RetourListe, baseSimulateur } from '../commun';
@@ -26,8 +27,9 @@ export default async function PagePartenaire({
   const partenaire = await prisma.partenaire.findUnique({ where: { id } });
   if (!partenaire) notFound();
 
-  const [groupes, client] = await Promise.all([
-    prisma.prospect.groupBy({ by: ['partenaireId', 'status'], where: { partenaireId: id }, _count: { _all: true } }),
+  const [statsParId, client] = await Promise.all([
+    // Signées : statut SIGNE ou opportunité liée signée (une seule requête agrégée).
+    statsDemandesPar('partenaireId', { partenaireIds: [id] }),
     partenaire.customerId
       ? prisma.customer.findUnique({
           where: { id: partenaire.customerId },
@@ -35,9 +37,7 @@ export default async function PagePartenaire({
         })
       : Promise.resolve(null),
   ]);
-  const stats = statsParPartenaire(
-    groupes.map((g) => ({ partenaireId: g.partenaireId, status: g.status, nombre: g._count._all })),
-  ).get(id) ?? { demandes: 0, qualifiees: 0, signees: 0 };
+  const stats = statsParId.get(id) ?? { demandes: 0, qualifiees: 0, signees: 0 };
 
   const lien = urlPartenaire(await baseSimulateur(), partenaire.code);
   const qr = await QRCode.toDataURL(lien, { margin: 1, width: 240, errorCorrectionLevel: 'M' });

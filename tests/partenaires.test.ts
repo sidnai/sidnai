@@ -4,7 +4,12 @@ import {
   CANAUX_LEAD,
   LONGUEUR_CODE,
   TYPES_PARTENAIRE,
+  CANAUX_FIXABLES_PUBLIC,
+  STATUTS_OPPORTUNITE_SIGNES,
+  agregerStats,
   canalDuType,
+  canalPublicAutorise,
+  estDemandeSignee,
   estOpportuniteSignee,
   genererCodePartenaire,
   genererCodeUnique,
@@ -12,6 +17,7 @@ import {
   ouACompleter,
   resoudreCanal,
   statsParPartenaire,
+  texteBandeau,
   texteKit,
   urlPartenaire,
 } from '@/lib/prospection/partenaires';
@@ -84,7 +90,11 @@ describe('résolution du canal', () => {
     expect(resoudreCanal({ typePartenaire: 'CLIENT_PARRAIN' })).toBe('PARRAINAGE');
     expect(resoudreCanal({ typePartenaire: 'CSE' })).toBe('CSE');
     expect(resoudreCanal({ typePartenaire: 'ASSOCIATION' })).toBe('ASSOCIATION');
-    for (const t of ['DISTRIBUTEUR_FIOUL', 'RAMONEUR', 'CHAUFFAGISTE', 'PRESSE', 'COLLECTIVITE', 'AUTRE'] as const) {
+    expect(resoudreCanal({ typePartenaire: 'PRESSE' })).toBe('PRESSE');
+    expect(canalDuType('PRESSE')).toBe('PRESSE');
+    // Pas de canal « collectivité » : une collectivité est un partenaire apporteur.
+    expect(canalDuType('COLLECTIVITE')).toBe('PARTENAIRE');
+    for (const t of ['DISTRIBUTEUR_FIOUL', 'RAMONEUR', 'CHAUFFAGISTE', 'COLLECTIVITE', 'AUTRE'] as const) {
       expect(canalDuType(t)).toBe('PARTENAIRE');
     }
   });
@@ -98,8 +108,17 @@ describe('résolution du canal', () => {
     expect(resoudreCanal({})).toBe('SITE');
   });
 
-  it('accepte toutes les valeurs de l’énumération', () => {
-    for (const c of CANAUX_LEAD) expect(resoudreCanal({ canalChamp: c })).toBe(c);
+  it('liste blanche publique : seuls PRESSE et THERMOGRAPHIE peuvent être fixés par la page', () => {
+    expect([...CANAUX_FIXABLES_PUBLIC].sort()).toEqual(['PRESSE', 'THERMOGRAPHIE']);
+    expect(resoudreCanal({ canalChamp: 'PRESSE' })).toBe('PRESSE');
+    expect(resoudreCanal({ canalChamp: 'THERMOGRAPHIE' })).toBe('THERMOGRAPHIE');
+    for (const c of CANAUX_LEAD.filter((x) => x !== 'PRESSE' && x !== 'THERMOGRAPHIE')) {
+      expect(canalPublicAutorise(c), c).toBeNull();
+      // Un canal hors liste est ignoré : impossible de forcer PARRAINAGE (+4).
+      expect(resoudreCanal({ canalChamp: c })).toBe('SITE');
+    }
+    expect(resoudreCanal({ canalChamp: 'PARRAINAGE', codeZone: 'Z1' })).toBe('COURRIER_DPE');
+    expect(resoudreCanal({ canalChamp: 'PARRAINAGE', typePartenaire: 'RAMONEUR' })).toBe('PARTENAIRE');
   });
 });
 
@@ -133,6 +152,32 @@ describe('statistiques par partenaire', () => {
     expect(s.get('b')).toEqual({ demandes: 4, qualifiees: 0, signees: 0 });
     expect(s.size).toBe(2);
   });
+
+  it('compte comme signée une demande convertie dont l’opportunité est signée', () => {
+    const s = statsParPartenaire([
+      { partenaireId: 'a', status: 'QUALIFIE', opportuniteSignee: true, nombre: 2 },
+      { partenaireId: 'a', status: 'RAPPELE', opportuniteSignee: true, nombre: 1 },
+      { partenaireId: 'a', status: 'QUALIFIE', opportuniteSignee: false, nombre: 4 },
+      { partenaireId: 'a', status: 'SIGNE', opportuniteSignee: false, nombre: 1 },
+    ]);
+    expect(s.get('a')).toEqual({ demandes: 8, qualifiees: 8, signees: 4 });
+  });
+
+  it('estDemandeSignee : statut SIGNE ou opportunité dans STATUTS_OPPORTUNITE_SIGNES', () => {
+    expect(STATUTS_OPPORTUNITE_SIGNES).toEqual(['SIGNE', 'DOSSIER_ADMINISTRATIF', 'VALIDATION_TECHNIQUE', 'INSTALLATION_PLANIFIEE', 'INSTALLE']);
+    expect(estDemandeSignee('SIGNE')).toBe(true);
+    expect(estDemandeSignee('QUALIFIE', 'INSTALLE')).toBe(true);
+    expect(estDemandeSignee('QUALIFIE', 'DEVIS_ENVOYE')).toBe(false);
+    expect(estDemandeSignee('QUALIFIE', null)).toBe(false);
+  });
+
+  it('agrège aussi par canal', () => {
+    const s = agregerStats([
+      { cle: 'PRESSE', status: 'QUALIFIE', opportuniteSignee: true, nombre: 1 },
+      { cle: 'PRESSE', status: 'NOUVEAU', nombre: 2 },
+    ]);
+    expect(s.get('PRESSE')).toEqual({ demandes: 3, qualifiees: 1, signees: 1 });
+  });
 });
 
 describe('textes du kit', () => {
@@ -148,7 +193,8 @@ describe('textes du kit', () => {
 
   it('titres adaptés au type', () => {
     expect(texteKit('RAMONEUR').titre).toBe('Votre chaudière a plus de 15 ans ?');
-    expect(texteKit('CSE').titre).toMatch(/^Avantage salarié : /);
+    expect(texteKit('CSE').titre).toMatch(/^Information proposée par votre CSE : /);
+    expect(texteKit('CSE').titre).not.toMatch(/avantage/i);
   });
 
   it('association : mention de protection obligatoire', () => {
@@ -168,5 +214,39 @@ describe('textes du kit', () => {
     expect(ouACompleter(null)).toBe('à compléter');
     expect(ouACompleter('  ')).toBe('à compléter');
     expect(ouACompleter('123')).toBe('123');
+  });
+});
+
+describe('bandeau public', () => {
+  it('ne nomme ni une collectivité ni un client parrain', () => {
+    const col = texteBandeau('COLLECTIVITE', 'Mairie de Trifouilly', 'Groupe FOURIER');
+    expect(col.titre).toBe('Information relayée localement');
+    expect(`${col.titre} ${col.detail}`).not.toContain('Trifouilly');
+    const par = texteBandeau('CLIENT_PARRAIN', 'Jean Dupont', 'Groupe FOURIER');
+    expect(`${par.titre} ${par.detail}`).not.toContain('Dupont');
+  });
+
+  it('nomme un partenaire dont le kit l’autorise', () => {
+    expect(texteBandeau('RAMONEUR', 'Ramonage Martin', 'Groupe FOURIER').titre).toBe('En partenariat avec Ramonage Martin');
+    expect(texteBandeau('PRESSE', 'Le Progrès', 'Groupe FOURIER').titre).toBe('En partenariat avec Le Progrès');
+  });
+
+  it('suit texteKit(type).afficherPartenaire pour tous les types', () => {
+    for (const type of TYPES_PARTENAIRE) {
+      const t = texteBandeau(type, 'NOM_TEST', 'Groupe FOURIER');
+      expect(`${t.titre} ${t.detail}`.includes('NOM_TEST'), type).toBe(texteKit(type).afficherPartenaire);
+    }
+  });
+});
+
+describe('consentement thermographie', () => {
+  it('la phrase sur l’image thermique n’apparaît que pour la thermographie', async () => {
+    const { MENTION_CONSENTEMENT_THERMOGRAPHIE, TEXTE_CONSENTEMENT, texteConsentement } = await import(
+      '@/app/eligibilite/consentement'
+    );
+    expect(texteConsentement('THERMOGRAPHIE')).toBe(`${TEXTE_CONSENTEMENT} ${MENTION_CONSENTEMENT_THERMOGRAPHIE}`);
+    expect(MENTION_CONSENTEMENT_THERMOGRAPHIE).toMatch(/image thermique de la façade/);
+    expect(MENTION_CONSENTEMENT_THERMOGRAPHIE).toMatch(/uniquement après un rendez-vous convenu/);
+    for (const c of ['PRESSE', 'SITE', 'PARTENAIRE', null, undefined]) expect(texteConsentement(c)).toBe(TEXTE_CONSENTEMENT);
   });
 });

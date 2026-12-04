@@ -43,7 +43,8 @@ export default async function PageWidgetCoutChauffage({ searchParams }: { search
         <p className="mt-4 text-[11px] leading-relaxed text-encre-500">
           Ce module est fourni par {raison}, entreprise privée d’installation de pompes à chaleur, dans le cadre d’un
           partenariat avec ce média. Il n’émane ni de l’État, ni de l’ANAH, ni de France Rénov’. Les informations
-          saisies ne sont ni enregistrées ni transmises. Conseil public gratuit : france-renov.gouv.fr — 0 808 800 700.
+          saisies ne sont ni enregistrées ni transmises. Le service public France Rénov’ peut aussi vous conseiller :
+          france-renov.gouv.fr
         </p>
       </div>
     </main>

@@ -24,7 +24,8 @@
 
 - Le code partenaire fait 6 caractères, tirés d’un alphabet sans caractères ambigus (ni 0, O, 1, I ni L) ; son unicité est vérifiée en base.
 - La base du lien vient du paramètre `PROSPECTION_URL_BASE` ; à défaut, origine du serveur + `/eligibilite`.
-- Le canal de la demande est déduit : champ imposé par la page (ex. thermographie), sinon type du partenaire actif (client parrain → `PARRAINAGE`, CSE → `CSE`, association → `ASSOCIATION`, autres → `PARTENAIRE`), sinon `COURRIER_DPE` si un code zone est présent, sinon `SITE`.
+- Le canal de la demande est déduit : champ imposé par la page, **limité à une liste blanche** (`PRESSE` via `?c=PRESSE` depuis le widget, `THERMOGRAPHIE` sur /thermographie — toute autre valeur est ignorée côté serveur, ce qui empêche de s’attribuer `PARRAINAGE` et son bonus de priorité), sinon type du partenaire actif (client parrain → `PARRAINAGE`, CSE → `CSE`, association → `ASSOCIATION`, presse → `PRESSE`, collectivité et autres → `PARTENAIRE` — il n’existe pas de canal « collectivité »), sinon `COURRIER_DPE` si un code zone est présent, sinon `SITE`.
+- Sur les pages publiques, le bandeau ne nomme le partenaire que si son kit l’autorise : jamais un client parrain, jamais une collectivité (« Information relayée localement »).
 - Un partenaire **désactivé** : son lien affiche encore le simulateur, mais sans bandeau, et les nouvelles demandes ne lui sont plus rattachées.
 - Toute création, modification, activation ou désactivation, et chaque export de kit, est journalisée (`audit`).
 
@@ -56,7 +57,7 @@
 
 - **Cible** : salariés propriétaires d’une maison.
 - **Mode opératoire** : le CSE publie l’information (intranet, affichage, newsletter) ou organise un webinaire d’information animé par Groupe FOURIER. Les salariés intéressés passent par le lien.
-- **Kit** : « Avantage salarié : faites étudier votre projet de pompe à chaleur ». L’« avantage » est l’accès à l’information et à l’étude ; ne pas annoncer de remise qui n’aurait pas été décidée et écrite.
+- **Kit** : « Information proposée par votre CSE : faites étudier votre projet de pompe à chaleur ». Le kit ne présente pas l’offre comme un avantage salarié ; ne pas annoncer de remise qui n’aurait pas été décidée et écrite.
 - **Convention** : convention de partenariat avec le CSE ; toute remise salariés doit y figurer explicitement (aucune n’est prévue par défaut).
 - **Conformité** : le CSE ne transmet aucune liste de salariés ; aucune sollicitation sur le lieu de travail en dehors du cadre convenu avec le CSE.
 
@@ -65,6 +66,7 @@
 - **Cible** : personnes âgées propriétaires, souvent isolées.
 - **Mode opératoire** : information **sobre** (fiche, réunion d’information collective), jamais de visite à domicile à l’initiative de Groupe FOURIER. La personne fait la démarche elle-même, ou avec un proche.
 - **Kit** : ton informatif ; mention « Aucune signature lors d’un premier rendez-vous ; délai de rétractation de 14 jours » ; invitation à se faire accompagner par un proche.
+- **ENGAGEMENT de l’entreprise** : « Aucune signature lors d’un premier rendez-vous » n’est pas une formule de style, c’est un engagement pris par Groupe FOURIER envers ces publics, imprimé sur le kit. Il s’impose à chaque commercial et doit être **fait respecter** : consigne écrite aux équipes, contrôle par la direction commerciale (date du premier rendez-vous et date de signature d’un dossier issu du canal Association jamais identiques), et tout manquement traité comme une faute. Si l’entreprise ne peut pas le tenir, la mention doit être retirée du kit avant toute diffusion.
 - **Convention** : convention avec l’association ; s’interroger sur l’opportunité même d’une commission (risque d’image et de conflit d’intérêts pour une structure d’aide à domicile). Recommandation : pas de rémunération à l’acte pour ce canal, à arbitrer avec le juriste.
 - **Conformité — vigilance renforcée** :
   - prudence face à la **vulnérabilité** et au risque d’**abus de faiblesse** (Code de la consommation, art. L. 121-8 et suivants : à faire vérifier) ;

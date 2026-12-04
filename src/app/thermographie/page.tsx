@@ -1,6 +1,6 @@
 import Image from 'next/image';
 import { loadSettings, settingString } from '@/lib/server/settings';
-import { TEXTE_CONSENTEMENT } from '../eligibilite/consentement';
+import { MENTION_CONSENTEMENT_THERMOGRAPHIE, TEXTE_CONSENTEMENT } from '../eligibilite/consentement';
 import { FormulaireSimulateur } from '../eligibilite/formulaire';
 import { BandeauPartenaire } from '../eligibilite/bandeau';
 import { partenaireActifParCode } from '../eligibilite/partenaire';
@@ -61,6 +61,7 @@ export default async function PageThermographie({
           <FormulaireSimulateur
             codeZone=""
             consentement={TEXTE_CONSENTEMENT}
+            mentionConsentement={MENTION_CONSENTEMENT_THERMOGRAPHIE}
             canal="THERMOGRAPHIE"
             codePartenaire={partenaire?.code}
             titreBouton="Demander mon image thermique"
@@ -71,7 +72,7 @@ export default async function PageThermographie({
           <p>
             {raison} est une entreprise privée{siret ? ` (SIRET ${siret})` : ''}
             {rge ? `, qualification RGE ${rge}` : ''}. Ce service n’émane ni de l’État, ni de l’ANAH, ni de France
-            Rénov&apos;. Conseil public gratuit : france-renov.gouv.fr — 0 808 800 700.
+            Rénov&apos;. Le service public France Rénov&apos; peut aussi vous conseiller : france-renov.gouv.fr
           </p>
           <p>
             Vos droits (accès, rectification, effacement, opposition) : contactez {raison}. Réclamation : cnil.fr.

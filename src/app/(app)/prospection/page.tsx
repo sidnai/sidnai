@@ -4,6 +4,8 @@ import { requireUser } from '@/lib/auth/session';
 import { assertCan } from '@/lib/auth/rbac';
 import { bilanVague } from '@/lib/prospection/crm';
 import { CANAUX, LIBELLE_CANAL } from '@/lib/prospection/priorite';
+import type { StatsPartenaire } from '@/lib/prospection/partenaires';
+import { statsDemandesPar } from '@/lib/server/stats-demandes';
 import { Carte, Vide } from '@/components/ui';
 import { CANAL_VAGUE, EnTete, STATUT_VAGUE, STATUT_ZONE, SousNavigation, nf, taux } from './commun';
 
@@ -53,8 +55,9 @@ export default async function TableauProspection() {
 
   // Pilotage tous canaux : demandes, qualifiées, signées et retards de rappel.
   const maintenant = new Date();
-  const [parCanalStatut, retardsParCanal, topPartenaires] = await Promise.all([
-    prisma.prospect.groupBy({ by: ['canal', 'status'], _count: { _all: true } }),
+  // Signées : statut SIGNE ou opportunité liée signée (requête agrégée, voir stats-demandes.ts).
+  const [statsCanaux, retardsParCanal, topPartenaires] = await Promise.all([
+    statsDemandesPar('canal'),
     prisma.prospect.groupBy({
       by: ['canal'],
       where: { status: 'NOUVEAU', rappelAvant: { lt: maintenant } },
@@ -69,23 +72,22 @@ export default async function TableauProspection() {
     }),
   ]);
   const idsTop = topPartenaires.map((t) => t.partenaireId).filter((x): x is string => !!x);
-  const [partenairesTop, statutsTop] = idsTop.length
+  const [partenairesTop, statsTop] = idsTop.length
     ? await Promise.all([
         prisma.partenaire.findMany({ where: { id: { in: idsTop } }, select: { id: true, nom: true, code: true, type: true } }),
-        prisma.prospect.groupBy({ by: ['partenaireId', 'status'], where: { partenaireId: { in: idsTop } }, _count: { _all: true } }),
+        statsDemandesPar('partenaireId', { partenaireIds: idsTop }),
       ])
-    : [[], []];
+    : [[], new Map<string, StatsPartenaire>()];
   const nomPartenaire = new Map(partenairesTop.map((p) => [p.id, p]));
   const lignesCanaux = CANAUX.map((canal) => {
-    const lignes = parCanalStatut.filter((l) => l.canal === canal);
-    const n = (...st: string[]) => lignes.filter((l) => st.includes(l.status)).reduce((t, l) => t + l._count._all, 0);
-    const total = lignes.reduce((t, l) => t + l._count._all, 0);
-    const qualifiees = n('QUALIFIE', 'SIGNE');
+    const s = statsCanaux.get(canal) ?? { demandes: 0, qualifiees: 0, signees: 0 };
+    const total = s.demandes;
+    const qualifiees = s.qualifiees;
     return {
       canal,
       total,
       qualifiees,
-      signees: n('SIGNE'),
+      signees: s.signees,
       tauxQualification: total > 0 ? (qualifiees / total) * 100 : null,
       retards: retardsParCanal.find((r) => r.canal === canal)?._count._all ?? 0,
     };
@@ -180,7 +182,8 @@ export default async function TableauProspection() {
           </div>
         )}
         <p className="mt-2 text-xs text-encre-500">
-          Qualifiées : statut Qualifié ou Signé. En retard : demande Nouvelle dont l’échéance de rappel (48 h ouvrées)
+          Qualifiées : statut Qualifié ou Signé. Signées : statut Signé, ou demande convertie dont le dossier est
+          signé. En retard : demande Nouvelle dont l’échéance de rappel (48 h ouvrées)
           est dépassée.
         </p>
       </Carte>
@@ -202,8 +205,7 @@ export default async function TableauProspection() {
               <tbody>
                 {topPartenaires.map((t) => {
                   const pa = t.partenaireId ? nomPartenaire.get(t.partenaireId) : undefined;
-                  const st = statutsTop.filter((x) => x.partenaireId === t.partenaireId);
-                  const n = (...s: string[]) => st.filter((x) => s.includes(x.status)).reduce((a, x) => a + x._count._all, 0);
+                  const st = (t.partenaireId ? statsTop.get(t.partenaireId) : undefined) ?? { demandes: 0, qualifiees: 0, signees: 0 };
                   return (
                     <tr key={t.partenaireId} className="border-t border-encre-100">
                       <td className="py-1.5 pr-3">
@@ -213,8 +215,8 @@ export default async function TableauProspection() {
                         {pa && <span className="block text-xs text-encre-500">{pa.code}</span>}
                       </td>
                       <td className="py-1.5 pr-3 text-right">{nf(t._count.partenaireId)}</td>
-                      <td className="py-1.5 pr-3 text-right">{nf(n('QUALIFIE', 'SIGNE'))}</td>
-                      <td className="py-1.5 text-right">{nf(n('SIGNE'))}</td>
+                      <td className="py-1.5 pr-3 text-right">{nf(st.qualifiees)}</td>
+                      <td className="py-1.5 text-right">{nf(st.signees)}</td>
                     </tr>
                   );
                 })}

@@ -1,3 +1,4 @@
+import type { ExistingHeating } from '@prisma/client';
 import { NextResponse } from 'next/server';
 import { createElement } from 'react';
 import { renderToBuffer, type DocumentProps } from '@react-pdf/renderer';
@@ -43,9 +44,11 @@ const LIBELLE_EMETTEURS: Record<string, string> = {
   AUCUN: 'aucun',
 };
 
-const LIBELLE_CHAUFFAGE: Record<string, string> = {
+const LIBELLE_CHAUFFAGE: Record<ExistingHeating, string> = {
   CHAUDIERE_FIOUL: 'chaudière fioul',
   CHAUDIERE_GAZ: 'chaudière gaz',
+  CHAUDIERE_GPL: 'chaudière GPL / propane',
+  CHAUDIERE_CHARBON: 'chaudière charbon',
   CHAUDIERE_BOIS: 'chaudière bois',
   ELECTRIQUE: 'électrique',
   POMPE_A_CHALEUR: 'pompe à chaleur',

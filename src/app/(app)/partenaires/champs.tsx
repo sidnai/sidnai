@@ -2,7 +2,7 @@ import type { Partenaire } from '@prisma/client';
 
 /** Champs communs à la création et à l'édition d'un partenaire. */
 export function ChampsPartenaire({ p }: { p?: Partial<Partenaire> }) {
-  const date = p?.conventionSigneeLe ? p.conventionSigneeLe.toISOString().slice(0, 10) : '';
+  const date = p?.conventionSigneeLe ? p.conventionSigneeLe.toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' }) : '';
   return (
     <>
       <label className="block sm:col-span-2">

@@ -142,6 +142,10 @@ enum InsulationLevel {
 enum ExistingHeating {
   CHAUDIERE_FIOUL
   CHAUDIERE_GAZ
+  /// Chaudière GPL / propane (simulateur public)
+  CHAUDIERE_GPL
+  /// Chaudière charbon (simulateur public)
+  CHAUDIERE_CHARBON
   CHAUDIERE_BOIS
   ELECTRIQUE
   POMPE_A_CHALEUR
@@ -1128,6 +1132,8 @@ model Prospect {
   partenaire           Partenaire?     @relation(fields: [partenaireId], references: [id], onDelete: SetNull)
   /// Priorité de rappel 0–100 (calculée à la création, voir src/lib/prospection/priorite.ts)
   priorite             Int             @default(0)
+  /// Verdict du simulateur à la création (CIBLE, A_ETUDIER, HORS_CIBLE) ; sert au recalcul des priorités
+  verdict              String?
   /// Échéance de rappel promise au foyer (48 h ouvrées)
   rappelAvant          DateTime?
   /// Rempli quand la demande est convertie en dossier client du CRM

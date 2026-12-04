@@ -2,7 +2,7 @@
 
 import { useActionState } from 'react';
 import { useFormStatus } from 'react-dom';
-import type { CanalLead } from '@prisma/client';
+import type { CanalFixablePublic } from '@/lib/prospection/partenaires';
 import { ChoixGroupe } from '@/components/ui';
 import { simuler, type EtatSimulateur } from './actions';
 
@@ -25,8 +25,13 @@ function Bouton({ titre }: { titre: string }) {
 export interface ProprietesSimulateur {
   codeZone: string;
   consentement: string;
-  /** Canal imposé par la page (ex. THERMOGRAPHIE) ; sinon déduit côté serveur. */
-  canal?: CanalLead;
+  /** Phrase ajoutée sous le consentement par une page précise (ex. thermographie). */
+  mentionConsentement?: string;
+  /**
+   * Canal imposé par la page (THERMOGRAPHIE, ou PRESSE lu dans ?c=) ; limité à
+   * la liste blanche CANAUX_FIXABLES_PUBLIC, revérifiée côté serveur.
+   */
+  canal?: CanalFixablePublic;
   /** Code partenaire lu dans ?p= ; vérifié côté serveur (partenaire actif). */
   codePartenaire?: string;
   titreBouton?: string;
@@ -35,6 +40,7 @@ export interface ProprietesSimulateur {
 export function FormulaireSimulateur({
   codeZone,
   consentement,
+  mentionConsentement,
   canal,
   codePartenaire,
   titreBouton = 'Vérifier mon éligibilité',
@@ -47,7 +53,11 @@ export function FormulaireSimulateur({
       <div className="space-y-4" role="status">
         {r.verdict === 'CIBLE' && (
           <div className="alerte alerte-info">
-            <p className="font-bold">Votre foyer semble éligible à une pompe à chaleur largement financée.</p>
+            <p className="font-bold">
+              {r.profil === 'BLEU'
+                ? 'Votre foyer semble pouvoir bénéficier des aides les plus élevées pour une pompe à chaleur.'
+                : 'Votre foyer semble éligible à une pompe à chaleur, avec les aides auxquelles votre foyer pourrait avoir droit, selon ses revenus.'}
+            </p>
             <p className="mt-1 text-sm">Profil estimé : {LIBELLES[r.profil]}.</p>
           </div>
         )}
@@ -62,7 +72,7 @@ export function FormulaireSimulateur({
             <p className="font-bold">Notre offre ne semble pas correspondre à votre situation.</p>
             {r.raisons.map((x) => <p key={x} className="mt-1 text-sm">{x}</p>)}
             <p className="mt-2 text-sm">
-              Le conseil public et gratuit France Rénov&apos; peut vous orienter : france-renov.gouv.fr ou 0 808 800 700.
+              Le service public France Rénov&apos; peut aussi vous conseiller : france-renov.gouv.fr
             </p>
           </div>
         )}
@@ -106,6 +116,8 @@ export function FormulaireSimulateur({
           options={[
             { valeur: 'CHAUDIERE_FIOUL', libelle: 'Chaudière fioul' },
             { valeur: 'CHAUDIERE_GAZ', libelle: 'Chaudière gaz' },
+            { valeur: 'CHAUDIERE_GPL', libelle: 'Chaudière GPL / propane' },
+            { valeur: 'CHAUDIERE_CHARBON', libelle: 'Chaudière charbon' },
             { valeur: 'ELECTRIQUE', libelle: 'Radiateurs électriques' },
             { valeur: 'CHAUDIERE_BOIS', libelle: 'Bois' },
             { valeur: 'POMPE_A_CHALEUR', libelle: 'Pompe à chaleur' },
@@ -150,7 +162,10 @@ export function FormulaireSimulateur({
         </label>
         <label className="flex items-start gap-2 text-xs text-encre-600">
           <input type="checkbox" name="consentement" className="mt-0.5" />
-          <span>{consentement}</span>
+          <span>
+            {consentement}
+            {mentionConsentement ? <> {mentionConsentement}</> : null}
+          </span>
         </label>
       </div>
 

@@ -21,6 +21,8 @@ const LIBELLES: Record<string, Record<string, string>> = {
   chauffage: {
     CHAUDIERE_FIOUL: 'Chaudière fioul',
     CHAUDIERE_GAZ: 'Chaudière gaz',
+    CHAUDIERE_GPL: 'Chaudière GPL / propane',
+    CHAUDIERE_CHARBON: 'Chaudière charbon',
     CHAUDIERE_BOIS: 'Chaudière bois',
     ELECTRIQUE: 'Électrique',
     POMPE_A_CHALEUR: 'Pompe à chaleur',

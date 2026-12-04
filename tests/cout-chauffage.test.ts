@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   CLES_PARAMETRES,
   SaisieInvalide,
+  arrondiDizaineEurosCents,
   estimerCoutChauffage,
   lireDecimal,
   lireParametresCoutChauffage,
+  messageEcart,
   prixEnMicroEuros,
   type ParametresCoutChauffage,
 } from '@/lib/prospection/cout-chauffage';
@@ -105,5 +107,21 @@ describe('estimerCoutChauffage', () => {
     expect(() => estimerCoutChauffage({ energie: 'FIOUL', saisie: { mode: 'QUANTITE', quantite: 0 }, surfaceM2: 100 }, p)).toThrow(SaisieInvalide);
     expect(() => estimerCoutChauffage({ energie: 'FIOUL', saisie: { mode: 'QUANTITE', quantite: 10 }, surfaceM2: 0 }, p)).toThrow(SaisieInvalide);
     expect(() => estimerCoutChauffage({ energie: 'FIOUL', saisie: { mode: 'FACTURE', factureCents: 10.5 }, surfaceM2: 100 }, p)).toThrow(SaisieInvalide);
+  });
+});
+
+describe('message d’écart du widget (après arrondi)', () => {
+  it('un écart qui s’arrondit à 0 € donne « coûts comparables »', () => {
+    expect(messageEcart(0)).toEqual({ type: 'COMPARABLE' });
+    expect(messageEcart(499)).toEqual({ type: 'COMPARABLE' }); // 4,99 € → 0 €
+    expect(messageEcart(-499)).toEqual({ type: 'COMPARABLE' });
+    expect(arrondiDizaineEurosCents(-499)).toBe(0);
+    expect(Object.is(arrondiDizaineEurosCents(-499), -0)).toBe(false);
+  });
+
+  it('économie ou surcoût au-delà de l’arrondi', () => {
+    expect(messageEcart(500)).toEqual({ type: 'ECONOMIE', ecartArrondiCents: 1000 });
+    expect(messageEcart(123_456)).toEqual({ type: 'ECONOMIE', ecartArrondiCents: 123_000 });
+    expect(messageEcart(-501)).toEqual({ type: 'SURCOUT' });
   });
 });

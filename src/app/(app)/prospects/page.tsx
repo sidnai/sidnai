@@ -1,11 +1,20 @@
 import Link from 'next/link';
-import type { Prisma } from '@prisma/client';
+import type { ExistingHeating, Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { requireUser } from '@/lib/auth/session';
 import { assertCan, can } from '@/lib/auth/rbac';
 import { Carte, Vide } from '@/components/ui';
 import { changerStatutProspect, enregistrerNotesProspect } from './actions';
-import { FILTRES_STATUT, decouperNom, estConvertible, lireFiltreStatut } from './conversion';
+import {
+  FILTRES_STATUT,
+  TRI_DEMANDES,
+  decouperNom,
+  decouperPage,
+  estConvertible,
+  lireFiltreStatut,
+  whereRetard,
+  whereNonRetard,
+} from './conversion';
 import { FormulaireConversion } from './formulaire-conversion';
 import { CANAUX, LIBELLE_CANAL, estCanal, estEnRetard } from '@/lib/prospection/priorite';
 
@@ -32,9 +41,11 @@ const LIBELLE_STATUT: Record<string, { libelle: string; badge: string }> = {
   OPPOSITION: { libelle: 'Opposition', badge: 'badge-danger' },
 };
 
-const CHAUFFAGE: Record<string, string> = {
+const CHAUFFAGE: Record<ExistingHeating, string> = {
   CHAUDIERE_FIOUL: 'Fioul',
   CHAUDIERE_GAZ: 'Gaz',
+  CHAUDIERE_GPL: 'GPL / propane',
+  CHAUDIERE_CHARBON: 'Charbon',
   ELECTRIQUE: 'Électrique',
   CHAUDIERE_BOIS: 'Bois',
   POMPE_A_CHALEUR: 'PAC',
@@ -74,6 +85,7 @@ export default async function PageProspects({ searchParams }: { searchParams: Pr
   const statuts = FILTRES_STATUT[filtre].statuts;
   const where: Prisma.ProspectWhereInput = {
     ...(statuts ? { status: { in: [...statuts] } } : {}),
+    ...(filtre === 'en_retard' ? { rappelAvant: { lt: maintenant } } : {}),
     ...(dep ? { department: dep } : {}),
     ...(canal ? { canal } : {}),
     ...(partenaireId ? { partenaireId } : {}),
@@ -88,21 +100,35 @@ export default async function PageProspects({ searchParams }: { searchParams: Pr
       : {}),
   };
 
-  const [prospects, total, aTraiter, enRetard, departements, partenaires] = await Promise.all([
-    prisma.prospect.findMany({
-      where,
-      // Priorité décroissante, puis la plus ancienne demande d'abord.
-      orderBy: [{ priorite: 'desc' }, { createdAt: 'asc' }],
-      skip: (page - 1) * PAR_PAGE,
-      take: PAR_PAGE,
-      include: { partenaire: { select: { id: true, nom: true, code: true } } },
-    }),
+  // Onglet par défaut (« À traiter ») : les demandes en retard d'abord, puis les
+  // autres ; dans chaque groupe, priorité décroissante, plus ancienne d'abord,
+  // puis id (ordre total). Deux requêtes paginées, jamais toute la table.
+  const retardsEnTete = filtre === 'a_traiter';
+  const include = { partenaire: { select: { id: true, nom: true, code: true } } } as const;
+  const orderBy = [...TRI_DEMANDES] as Prisma.ProspectOrderByWithRelationInput[];
+  const nbRetardsFiltre = retardsEnTete ? await prisma.prospect.count({ where: { AND: [where, whereRetard(maintenant)] } }) : 0;
+  const tranches = decouperPage(page, PAR_PAGE, nbRetardsFiltre);
+
+  const [prospectsRetard, prospectsAutres, total, aTraiter, enRetard, departements, partenaires] = await Promise.all([
+    retardsEnTete && tranches.enTete.take > 0
+      ? prisma.prospect.findMany({ where: { AND: [where, whereRetard(maintenant)] }, orderBy, ...tranches.enTete, include })
+      : Promise.resolve([]),
+    !retardsEnTete || tranches.reste.take > 0
+      ? prisma.prospect.findMany({
+          where: retardsEnTete ? { AND: [where, whereNonRetard(maintenant)] } : where,
+          orderBy,
+          ...(retardsEnTete ? tranches.reste : { skip: (page - 1) * PAR_PAGE, take: PAR_PAGE }),
+          include,
+        })
+      : Promise.resolve([]),
     prisma.prospect.count({ where }),
     prisma.prospect.count({ where: { status: { in: ['NOUVEAU', 'RAPPELE'] } } }),
-    prisma.prospect.count({ where: { status: 'NOUVEAU', rappelAvant: { lt: maintenant } } }),
+    prisma.prospect.count({ where: whereRetard(maintenant) }),
     prisma.prospect.findMany({ distinct: ['department'], select: { department: true }, orderBy: { department: 'asc' } }),
     prisma.partenaire.findMany({ select: { id: true, nom: true, code: true }, orderBy: { nom: 'asc' } }),
   ]);
+
+  const prospects = [...prospectsRetard, ...prospectsAutres];
 
   const codes = [...new Set(prospects.map((p) => p.codeZone).filter((c): c is string => !!c))];
   const zones = codes.length
@@ -131,9 +157,13 @@ export default async function PageProspects({ searchParams }: { searchParams: Pr
           <p className="text-sm text-encre-500">
             Tous canaux · {aTraiter} à traiter ·{' '}
             {enRetard > 0 ? (
-              <span className="font-semibold text-rubis-700" data-testid="compteur-retard">
+              <Link
+                href={lienFiltre(params, { statut: 'en_retard', page: undefined })}
+                className="font-semibold text-rubis-700 underline"
+                data-testid="compteur-retard"
+              >
                 {enRetard} en retard
-              </span>
+              </Link>
             ) : (
               <span data-testid="compteur-retard">0 en retard</span>
             )}{' '}
@@ -241,14 +271,14 @@ export default async function PageProspects({ searchParams }: { searchParams: Pr
               }
               action={
                 <span className="shrink-0 text-right text-xs text-encre-500">
-                  {p.createdAt.toLocaleString('fr-FR')}
+                  {p.createdAt.toLocaleString('fr-FR', { timeZone: 'Europe/Paris' })}
                   <span className="block" data-testid="priorite">
                     Priorité <strong className="text-encre-900">{p.priorite}</strong>
                   </span>
                   {p.rappelAvant && (
                     <span className={`block ${retard ? 'font-semibold text-rubis-700' : ''}`}>
                       rappel avant le{' '}
-                      {p.rappelAvant.toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}
+                      {p.rappelAvant.toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Paris' })}
                     </span>
                   )}
                 </span>
@@ -293,7 +323,7 @@ export default async function PageProspects({ searchParams }: { searchParams: Pr
                   </Link>
                   {p.convertiLe && (
                     <span className="ml-2 text-xs text-encre-500">
-                      converti le {p.convertiLe.toLocaleDateString('fr-FR')}
+                      converti le {p.convertiLe.toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' })}
                     </span>
                   )}
                 </p>

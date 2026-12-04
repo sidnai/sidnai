@@ -44,6 +44,8 @@ export function estConvertible(p: { status: string; opportunityId: string | null
 /** Filtre de statut de la liste : valeur d'URL → statuts Prisma (null = tous). */
 export const FILTRES_STATUT = {
   a_traiter: { libelle: 'À traiter', statuts: ['NOUVEAU', 'RAPPELE'] },
+  /** Statut Nouveau ET échéance de rappel dépassée (voir whereRetard). */
+  en_retard: { libelle: 'En retard', statuts: ['NOUVEAU'] },
   QUALIFIE: { libelle: 'Qualifiés', statuts: ['QUALIFIE'] },
   SIGNE: { libelle: 'Signés', statuts: ['SIGNE'] },
   NON_ELIGIBLE: { libelle: 'Non éligibles', statuts: ['NON_ELIGIBLE'] },
@@ -55,4 +57,44 @@ export type FiltreStatut = keyof typeof FILTRES_STATUT;
 
 export function lireFiltreStatut(valeur: string | undefined): FiltreStatut {
   return valeur && Object.hasOwn(FILTRES_STATUT, valeur) ? (valeur as FiltreStatut) : 'a_traiter';
+}
+
+// ─────────────────────────────────────────────────────────── retards et tri
+
+/** Filtre Prisma « en retard » : statut NOUVEAU et rappelAvant < maintenant (même règle que estEnRetard). */
+export function whereRetard(maintenant: Date) {
+  return { status: 'NOUVEAU' as const, rappelAvant: { lt: maintenant } };
+}
+
+/**
+ * Complément exact de whereRetard. Écrit en OR explicite : `NOT { … }` en SQL
+ * exclurait aussi les demandes NOUVEAU sans échéance (rappelAvant NULL).
+ */
+export function whereNonRetard(maintenant: Date) {
+  return {
+    OR: [{ status: { not: 'NOUVEAU' as const } }, { rappelAvant: null }, { rappelAvant: { gte: maintenant } }],
+  };
+}
+
+/** Tri de la liste : priorité décroissante, plus ancienne d'abord, puis id (ordre total, pagination stable). */
+export const TRI_DEMANDES = [{ priorite: 'desc' }, { createdAt: 'asc' }, { id: 'asc' }] as const;
+
+export interface Tranche {
+  skip: number;
+  take: number;
+}
+
+/**
+ * Pagination de deux listes mises bout à bout (d'abord les `nbEnTete`
+ * demandes en retard, puis les autres) : tranche à lire dans chacune pour la
+ * page demandée. Permet de mettre les retards en tête avec deux requêtes,
+ * sans charger toute la table.
+ */
+export function decouperPage(page: number, parPage: number, nbEnTete: number): { enTete: Tranche; reste: Tranche } {
+  const debut = Math.max(0, (page - 1) * parPage);
+  const takeTete = Math.max(0, Math.min(parPage, nbEnTete - debut));
+  return {
+    enTete: { skip: Math.min(debut, nbEnTete), take: takeTete },
+    reste: { skip: Math.max(0, debut - nbEnTete), take: parPage - takeTete },
+  };
 }

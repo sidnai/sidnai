@@ -185,3 +185,26 @@ export function estimerCoutChauffage(e: EntreeCoutChauffage, p: ParametresCoutCh
     kwhParM2: energieAcheteeKwh / e.surfaceM2,
   };
 }
+
+// ------------------------------------------------------------------ affichage
+
+/** Arrondi d'affichage à la dizaine d'euros (en centimes) : une estimation n'est pas un devis. */
+export function arrondiDizaineEurosCents(cents: number): number {
+  const r = Math.round(cents / 1000) * 1000;
+  return r === 0 ? 0 : r; // pas de « -0 »
+}
+
+export type MessageEcart =
+  | { type: 'ECONOMIE'; ecartArrondiCents: number }
+  | { type: 'COMPARABLE' }
+  | { type: 'SURCOUT' };
+
+/**
+ * Message d'écart du widget, décidé APRÈS arrondi : un écart qui s'arrondit à
+ * 0 € s'affiche « Coûts comparables » (jamais « environ 0 € »).
+ */
+export function messageEcart(ecartCents: number): MessageEcart {
+  const arrondi = arrondiDizaineEurosCents(ecartCents);
+  if (arrondi === 0) return { type: 'COMPARABLE' };
+  return arrondi > 0 ? { type: 'ECONOMIE', ecartArrondiCents: arrondi } : { type: 'SURCOUT' };
+}

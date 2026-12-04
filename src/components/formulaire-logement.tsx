@@ -42,6 +42,8 @@ const ISOLATION = [
 const CHAUFFAGE = [
   { valeur: 'CHAUDIERE_FIOUL', libelle: 'Chaudière fioul' },
   { valeur: 'CHAUDIERE_GAZ', libelle: 'Chaudière gaz' },
+  { valeur: 'CHAUDIERE_GPL', libelle: 'Chaudière GPL / propane' },
+  { valeur: 'CHAUDIERE_CHARBON', libelle: 'Chaudière charbon' },
   { valeur: 'CHAUDIERE_BOIS', libelle: 'Chaudière bois' },
   { valeur: 'ELECTRIQUE', libelle: 'Électrique' },
   { valeur: 'POMPE_A_CHALEUR', libelle: 'Pompe à chaleur' },

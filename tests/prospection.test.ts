@@ -277,6 +277,13 @@ describe('Simulateur d’éligibilité', () => {
     expect(evaluerSimulateur({ ...base, chauffage: 'ELECTRIQUE', rfrCents: eur(10_000) }, plafonds).verdict).toBe('A_ETUDIER');
   });
 
+  it('GPL / propane et charbon comptent comme fossiles (CIBLE, comme fioul et gaz)', () => {
+    for (const chauffage of ['CHAUDIERE_FIOUL', 'CHAUDIERE_GAZ', 'CHAUDIERE_GPL', 'CHAUDIERE_CHARBON'] as const) {
+      expect(evaluerSimulateur({ ...base, chauffage, rfrCents: eur(10_000) }, plafonds).verdict, chauffage).toBe('CIBLE');
+    }
+    expect(evaluerSimulateur({ ...base, chauffage: 'CHAUDIERE_BOIS', rfrCents: eur(10_000) }, plafonds).verdict).toBe('A_ETUDIER');
+  });
+
   it('sans barème : à étudier, jamais « éligible »', () => {
     expect(evaluerSimulateur({ ...base, rfrCents: eur(10_000) }, []).verdict).toBe('A_ETUDIER');
   });

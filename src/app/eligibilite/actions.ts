@@ -1,14 +1,23 @@
 'use server';
 
+import { headers } from 'next/headers';
 import { z } from 'zod';
 import { prisma } from '@/lib/db';
+import { audit } from '@/lib/server/audit';
 import { departementDepuisCodePostal, estIleDeFrance } from '@/lib/geo';
 import { eurosToCents } from '@/lib/money';
 import { evaluerSimulateur, type Verdict } from '@/lib/prospection/eligibilite';
 import { calculerPriorite, echeanceRappel } from '@/lib/prospection/priorite';
 import { resoudreCanal } from '@/lib/prospection/partenaires';
+import {
+  MESSAGE_TROP_DE_DEMANDES,
+  creerLimiteur,
+  debutFenetreDoublon,
+  ipDepuisEnTetes,
+  normaliserTelephone,
+} from '@/lib/prospection/anti-abus';
 import { loadAidScheme } from '@/lib/server/snapshots';
-import { TEXTE_CONSENTEMENT } from './consentement';
+import { texteConsentement } from './consentement';
 import { partenaireActifParCode } from './partenaire';
 
 export interface EtatSimulateur {
@@ -16,9 +25,36 @@ export interface EtatSimulateur {
   resultat?: { verdict: Verdict; profil: string; raisons: string[]; rappel: boolean };
 }
 
+/**
+ * Limite de débit : 10 soumissions par heure et par adresse IP. Compteurs EN
+ * MÉMOIRE, propres à chaque instance du serveur (remis à zéro au redémarrage,
+ * non partagés entre instances) — voir src/lib/prospection/anti-abus.ts.
+ */
+const limiteur = creerLimiteur();
+
+/** Demande existante, dans les 30 derniers jours, pour ce téléphone normalisé. */
+async function demandeRecenteMemeTelephone(telephone: string, maintenant: Date): Promise<string | null> {
+  const normalise = normaliserTelephone(telephone);
+  if (!normalise) return null;
+  // Même normalisation que normaliserTelephone, en SQL (les numéros sont stockés tels que saisis).
+  const rows = await prisma.$queryRaw<{ id: string }[]>`
+    SELECT id FROM (
+      SELECT id, regexp_replace(telephone, '[^0-9+]', '', 'g') AS n
+        FROM "Prospect"
+       WHERE "createdAt" >= ${debutFenetreDoublon(maintenant)}
+    ) t
+    WHERE regexp_replace(
+            CASE WHEN n LIKE '+33%' THEN '0' || substr(n, 4)
+                 WHEN n LIKE '0033%' THEN '0' || substr(n, 5)
+                 ELSE n END,
+            '[^0-9]', '', 'g') = ${normalise}
+    LIMIT 1`;
+  return rows[0]?.id ?? null;
+}
+
 const schema = z.object({
   codeZone: z.string().trim().max(40).regex(/^[A-Z0-9-]*$/i).optional(),
-  /** Canal imposé par la page (champ caché) ; ignoré s'il n'est pas valide. */
+  /** Canal imposé par la page (champ caché) ; ignoré s'il n'est pas dans la liste blanche CANAUX_FIXABLES_PUBLIC. */
   canal: z.string().trim().max(40).optional(),
   /** Code partenaire (?p=) ; ignoré s'il est inconnu ou inactif. */
   p: z.string().trim().max(40).optional(),
@@ -27,7 +63,16 @@ const schema = z.object({
   rfr: z.string().trim().min(1, 'Indiquez le revenu fiscal de référence.'),
   proprietaireOccupant: z.enum(['OUI', 'NON']),
   maison: z.enum(['OUI', 'NON']),
-  chauffage: z.enum(['CHAUDIERE_FIOUL', 'CHAUDIERE_GAZ', 'ELECTRIQUE', 'CHAUDIERE_BOIS', 'POMPE_A_CHALEUR', 'AUTRE']),
+  chauffage: z.enum([
+    'CHAUDIERE_FIOUL',
+    'CHAUDIERE_GAZ',
+    'CHAUDIERE_GPL',
+    'CHAUDIERE_CHARBON',
+    'ELECTRIQUE',
+    'CHAUDIERE_BOIS',
+    'POMPE_A_CHALEUR',
+    'AUTRE',
+  ]),
   nom: z.string().trim().max(120).optional(),
   telephone: z.string().trim().max(30).optional(),
   email: z.string().trim().max(200).optional(),
@@ -36,6 +81,10 @@ const schema = z.object({
 });
 
 export async function simuler(_prev: EtatSimulateur, formData: FormData): Promise<EtatSimulateur> {
+  const enTetes = await headers();
+  const ip = ipDepuisEnTetes(enTetes.get('x-forwarded-for'), enTetes.get('x-real-ip'));
+  if (!limiteur.autoriser(ip)) return { erreur: MESSAGE_TROP_DE_DEMANDES };
+
   const parsed = schema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { erreur: parsed.error.issues[0]?.message ?? 'Formulaire incomplet.' };
   const d = parsed.data;
@@ -85,12 +134,28 @@ export async function simuler(_prev: EtatSimulateur, formData: FormData): Promis
       codeZone: d.codeZone || null,
     });
     const maintenant = new Date();
+    const existante = await demandeRecenteMemeTelephone(d.telephone!, maintenant);
+    if (existante) {
+      // Pas de doublon. Même réponse qu'une création, pour ne pas révéler qu'une
+      // demande existe déjà pour ce numéro ; trace d'audit sans coordonnées.
+      await audit({
+        userId: null,
+        action: 'PROSPECT_DOUBLON_IGNORE',
+        entity: 'Prospect',
+        entityId: existante,
+        after: { canal, partenaireId: partenaire?.id ?? null, codeZone: d.codeZone || null, verdict: res.verdict },
+        reason: `Nouvelle soumission du simulateur avec le même téléphone dans les 30 jours : aucune demande créée.`,
+        ipAddress: ip,
+      });
+      return { resultat: { verdict: res.verdict, profil: res.profil, raisons: res.raisons, rappel } };
+    }
     await prisma.prospect.create({
       data: {
         codeZone: d.codeZone || null,
         canal,
         partenaireId: partenaire?.id ?? null,
         priorite: calculerPriorite({ profil: res.profil, chauffage: d.chauffage, verdict: res.verdict, canal }),
+        verdict: res.verdict,
         rappelAvant: echeanceRappel(maintenant),
         nom: d.nom!,
         telephone: d.telephone!,
@@ -104,7 +169,7 @@ export async function simuler(_prev: EtatSimulateur, formData: FormData): Promis
         existingHeating: d.chauffage,
         profilEstime: res.profil,
         consentGivenAt: maintenant,
-        consentText: TEXTE_CONSENTEMENT,
+        consentText: texteConsentement(canal),
       },
     });
   }

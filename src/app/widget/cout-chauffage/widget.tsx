@@ -5,8 +5,10 @@ import { eurosToCents, formatCentsCompact } from '@/lib/money';
 import {
   ENERGIES_WIDGET,
   SaisieInvalide,
+  arrondiDizaineEurosCents,
   estimerCoutChauffage,
   lireDecimal,
+  messageEcart,
   type EnergieWidget,
   type ParametresCoutChauffage,
   type ResultatCoutChauffage,
@@ -14,7 +16,14 @@ import {
 
 const nf = (n: number) => Math.round(n).toLocaleString('fr-FR');
 /** Arrondi d'affichage à la dizaine d'euros : une estimation n'est pas un devis. */
-const arrondi = (cents: number) => formatCentsCompact(Math.round(cents / 1000) * 1000);
+const arrondi = (cents: number) => formatCentsCompact(arrondiDizaineEurosCents(cents));
+
+function texteEcart(ecartCents: number): string {
+  const m = messageEcart(ecartCents);
+  if (m.type === 'COMPARABLE') return 'Coûts comparables.';
+  if (m.type === 'ECONOMIE') return `Écart estimé : environ ${formatCentsCompact(m.ecartArrondiCents)} par an.`;
+  return 'Avec ces valeurs, la pompe à chaleur ne réduirait pas votre facture.';
+}
 
 function BoutonEligibilite({ lien }: { lien: string }) {
   return (
@@ -45,7 +54,7 @@ export function WidgetCoutChauffage({
       <div className="mt-3" role="status">
         <p className="rounded-lg bg-encre-50 p-3 text-sm text-encre-700">
           Simulateur en cours de paramétrage. Vous pouvez dès maintenant vérifier si votre foyer peut bénéficier d’une
-          pompe à chaleur financée.
+          pompe à chaleur, avec les aides auxquelles votre foyer pourrait avoir droit, selon ses revenus.
         </p>
         <BoutonEligibilite lien={lienEligibilite} />
       </div>
@@ -177,10 +186,8 @@ export function WidgetCoutChauffage({
               </dd>
             </div>
           </dl>
-          <p className="mt-2 text-center text-sm">
-            {resultat.ecartCents > 0
-              ? `Écart estimé : environ ${arrondi(resultat.ecartCents)} par an.`
-              : 'Avec ces valeurs, la pompe à chaleur ne réduirait pas votre facture.'}
+          <p className="mt-2 text-center text-sm" data-testid="ecart">
+            {texteEcart(resultat.ecartCents)}
           </p>
           <p className="mt-2 text-[11px] leading-relaxed text-encre-500">
             Estimation indicative, hors abonnements et entretien, pour {nf(resultat.besoinUtileKwh)} kWh de chaleur
