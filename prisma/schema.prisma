@@ -1121,6 +1121,15 @@ model Prospect {
   consentText          String
   status               ProspectStatus  @default(NOUVEAU)
   notes                String?
+  /// Canal d'origine de la demande (courrier DPE, partenaire, CSE…)
+  canal                CanalLead       @default(SITE)
+  /// Partenaire apporteur (paramètre ?p= du lien ou du QR code)
+  partenaireId         String?
+  partenaire           Partenaire?     @relation(fields: [partenaireId], references: [id], onDelete: SetNull)
+  /// Priorité de rappel 0–100 (calculée à la création, voir src/lib/prospection/priorite.ts)
+  priorite             Int             @default(0)
+  /// Échéance de rappel promise au foyer (48 h ouvrées)
+  rappelAvant          DateTime?
   /// Rempli quand la demande est convertie en dossier client du CRM
   customerId           String?
   opportunityId        String?
@@ -1130,6 +1139,66 @@ model Prospect {
 
   @@index([status, createdAt])
   @@index([codeZone])
+  @@index([canal])
+  @@index([partenaireId])
+}
+
+enum CanalLead {
+  COURRIER_DPE
+  ACHETEURS_DVF
+  PARTENAIRE
+  CSE
+  ASSOCIATION
+  THERMOGRAPHIE
+  PRESSE
+  PARRAINAGE
+  SITE
+  AUTRE
+}
+
+enum TypePartenaire {
+  DISTRIBUTEUR_FIOUL
+  RAMONEUR
+  CHAUFFAGISTE
+  CSE
+  ASSOCIATION
+  PRESSE
+  COLLECTIVITE
+  CLIENT_PARRAIN
+  AUTRE
+}
+
+/// Apporteur d'affaires ou prescripteur (canaux 3 à 8). C'est le partenaire
+/// qui informe ses propres contacts : le CRM ne reçoit que les demandes
+/// faites par les foyers eux-mêmes via le lien ou le QR code ?p=CODE.
+model Partenaire {
+  id                 String         @id @default(cuid())
+  /// Code court imprimé dans le lien et le QR code (?p=CODE)
+  code               String         @unique
+  nom                String
+  type               TypePartenaire
+  contactNom         String?
+  telephone          String?
+  email              String?
+  adresse            String?
+  /// Date de signature de la convention d'apport (aucune commission sans convention)
+  conventionSigneeLe DateTime?
+  /// Conditions de la convention, telles que signées (texte libre)
+  conditions         String?
+  /// Client signé à l'origine d'un code de parrainage
+  customerId         String?
+  actif              Boolean        @default(true)
+  notes              String?
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+  prospects          Prospect[]
+
+  @@index([type, actif])
+}
+
+enum SourceAdresse {
+  DPE_FILOSOFI
+  ACHAT_DVF
 }
 
 // ============================ PROSPECTION (canal 1) ==========================
@@ -1207,10 +1276,19 @@ model AdresseProspection {
   etiquette   String
   dateDpe     DateTime?
   score       Float
+  /// Canal 1 (rue ciblée) ou canal 2 (achat récent d'une maison passoire)
+  source      SourceAdresse    @default(DPE_FILOSOFI)
+  /// Canal 2 : date de la vente DVF
+  dateAchat   DateTime?
+  /// Affectation directe à une vague de courrier adressé (canal 2)
+  vagueId     String?
+  vague       Vague?           @relation(fields: [vagueId], references: [id], onDelete: SetNull)
   importeLe   DateTime         @default(now())
 
   @@index([departement, score])
   @@index([codeZone])
+  @@index([source, dateAchat])
+  @@index([vagueId])
 }
 
 /// Liste d'opposition (RGPD art. 21). On ne garde que l'empreinte de
@@ -1234,4 +1312,5 @@ model Vague {
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
   zones        ZoneProspection[]
+  adresses     AdresseProspection[]
 }
